@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest'
+import { catalog } from '../catalog.ts'
+import { parseIngredientLine, parseServings } from './ingredient.ts'
+import { buildMatcher, NOTHING } from './match.ts'
+import { normalizeLine } from './normalize.ts'
+import { extractTimer, splitSentences, toStep } from './steps.ts'
+
+describe('parseIngredientLine', () => {
+  it('multiplies a parenthetical package size by the count and drops the container', () => {
+    expect(parseIngredientLine('1 (15-ounce) can chickpeas, rinsed and drained')).toEqual({
+      amount: 15,
+      unit: 'oz',
+      name: 'chickpeas',
+      prep: 'rinsed and drained',
+    })
+    expect(parseIngredientLine('4 6-ounce lamb steaks')).toMatchObject({ amount: 24, unit: 'oz', name: 'lamb steaks' })
+  })
+
+  it('adds a "plus" amount in the first unit', () => {
+    // 1 tsp is a third of a tablespoon.
+    const p = parseIngredientLine('2 tablespoons plus 1 teaspoon olive oil')
+    expect(p.unit).toBe('tbsp')
+    expect(p.amount).toBeCloseTo(7 / 3, 3)
+    expect(p.name).toBe('olive oil')
+  })
+
+  it('reads unicode fractions and mixed numbers, keeping descriptors before a comma in the name', () => {
+    expect(parseIngredientLine('1½ pounds boneless, skinless chicken thighs')).toEqual({
+      amount: 1.5,
+      unit: 'lb',
+      name: 'boneless, skinless chicken thighs',
+      prep: '',
+    })
+    expect(parseIngredientLine('⅔ cup grated Parmesan')).toMatchObject({ amount: 2 / 3, unit: 'cup', name: 'Parmesan' })
+  })
+
+  it('takes the midpoint of a range', () => {
+    expect(parseIngredientLine('1 to 2 tablespoons lemon juice')).toMatchObject({ amount: 1.5, unit: 'tbsp' })
+    expect(parseIngredientLine('1-2 cups rice')).toMatchObject({ amount: 1.5, unit: 'cup' })
+    expect(parseIngredientLine('¼ to ½ teaspoon red pepper flakes (to taste)')).toMatchObject({
+      amount: 0.375,
+      unit: 'tsp',
+      name: 'red pepper flakes',
+      prep: 'to taste',
+    })
+  })
+
+  it('leaves unquantified lines without an amount', () => {
+    expect(parseIngredientLine('Kosher salt and black pepper')).toEqual({
+      amount: null,
+      unit: '',
+      name: 'Kosher salt and black pepper',
+      prep: '',
+    })
+  })
+
+  it('reads "juice of" as a count of the fruit', () => {
+    expect(parseIngredientLine('Juice of 1 orange')).toEqual({ amount: 1, unit: '', name: 'orange', prep: 'juice' })
+  })
+
+  it('parses servings from the yield, defaulting to 4', () => {
+    expect(parseServings('4 to 6 servings')).toBe(5)
+    expect(parseServings(['6 servings', '8 cups'])).toBe(6)
+    expect(parseServings('6 cups')).toBe(4)
+    expect(parseServings(undefined)).toBe(4)
+  })
+})
+
+describe('matching and base units', () => {
+  const matcher = buildMatcher(catalog)
+
+  it('matches a salt-and-pepper line to salt and water to nothing', () => {
+    expect(matcher.match('Kosher salt and freshly ground black pepper')).toMatchObject({ id: 'kosher-salt' })
+    expect(matcher.match('ice water')).toBe(NOTHING)
+  })
+
+  it('prefers the longest phrase', () => {
+    expect(matcher.match('low-sodium chicken broth')).toMatchObject({ id: 'chicken-broth' })
+  })
+
+  it('converts per-serving amounts to the item base unit', () => {
+    // 15 oz × 28.3495 g / 4 servings
+    const can = normalizeLine('1 (15-ounce) can chickpeas, rinsed', 4, matcher).ingredient
+    expect(can).toMatchObject({ itemId: 'chickpeas', amount: 3.75, unit: 'oz' })
+    expect(can.qtyPerServing).toBeCloseTo(106.31, 1)
+    // A bunch of a counted item is one count.
+    expect(normalizeLine('1 bunch cilantro', 4, matcher).ingredient.qtyPerServing).toBe(0.25)
+    // Unquantified lines cost nothing.
+    expect(normalizeLine('Kosher salt and black pepper', 4, matcher).ingredient).toMatchObject({
+      itemId: 'kosher-salt',
+      amount: null,
+      qtyPerServing: 0,
+    })
+  })
+})
+
+describe('steps', () => {
+  it('extracts timers as minute ranges', () => {
+    expect(extractTimer('Cook until golden, about 5 to 6 minutes.')).toEqual({ minMinutes: 5, maxMinutes: 6 })
+    expect(extractTimer('Simmer for 15 minutes.')).toEqual({ minMinutes: 15, maxMinutes: 15 })
+    expect(extractTimer('Roast for 1 hour.')).toEqual({ minMinutes: 60, maxMinutes: 60 })
+    expect(extractTimer('Braise until tender, 1 to 1½ hours.')).toEqual({ minMinutes: 60, maxMinutes: 90 })
+    expect(extractTimer('Cut into 1/2-inch pieces.')).toBeNull()
+  })
+
+  it('splits sentences without breaking on fractions, ranges or abbreviations', () => {
+    expect(splitSentences('Dice into 1/2-inch pieces. Cook about 5 to 6 minutes. Add 1 lb. of beef, approx. 2 cups. Serve.')).toEqual([
+      'Dice into 1/2-inch pieces.',
+      'Cook about 5 to 6 minutes.',
+      'Add 1 lb. of beef, approx. 2 cups.',
+      'Serve.',
+    ])
+  })
+
+  it('bolds the first word as the verb', () => {
+    expect(toStep('Meanwhile, whisk the tahini.')).toEqual({ verb: 'Meanwhile', text: 'whisk the tahini.', timer: null })
+  })
+})
