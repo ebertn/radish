@@ -75,9 +75,6 @@ export function Grocery({
                 <ShareIcon size={26} />
               </button>
             </div>
-            <button type="button" className="delivery-link" onClick={() => openSheet('delivery', { weekStart })}>
-              Instacart · DoorDash ↑
-            </button>
           </div>
         </div>
         <div className="grocery-sub">

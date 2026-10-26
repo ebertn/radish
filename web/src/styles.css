@@ -1113,15 +1113,6 @@ img {
   display: grid;
   place-items: center;
 }
-.delivery-link {
-  position: absolute;
-  right: 34px;
-  top: 30px;
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--gray-icon);
-}
 .grocery-sub {
   display: flex;
   align-items: center;
