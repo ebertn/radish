@@ -30,12 +30,6 @@ export function App() {
   useEnsurePlan(WEEKS[index]!, debouncedKey)
 
   const onIndex = (i: number) => setWeek(i)
-  // Swiping off either end of a week's two lists carries on into the neighbouring week, landing
-  // on the list you'd see next: forward onto its shopping list, back onto what you're storing.
-  const onGroceryIndex = (i: number, how?: 'swipe') => {
-    if (how === 'swipe') setSegment(i > index ? 'list' : 'storing')
-    setWeek(i)
-  }
 
   return (
     <>
@@ -45,7 +39,7 @@ export function App() {
           {tab === 'home' && <Home weeks={WEEKS} index={index} onIndex={onIndex} />}
           {tab === 'kitchen' && <Kitchen />}
           {tab === 'plan' && <Plan weeks={WEEKS} index={index} onIndex={onIndex} />}
-          {tab === 'grocery' && <Grocery weeks={WEEKS} index={index} onIndex={onGroceryIndex} segment={segment} onSegment={setSegment} />}
+          {tab === 'grocery' && <Grocery weeks={WEEKS} index={index} onIndex={onIndex} segment={segment} onSegment={setSegment} />}
           {tab === 'you' && <You />}
         </main>
         <TabBar />

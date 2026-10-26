@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import type { Aisle, IsoDate, Leftover, ListLine, Store } from '../../../shared/domain'
 import { PageDots, Segmented } from '../components/Controls'
 import { CartIcon, CheckIcon, InfoIcon, LeafIcon, PencilIcon, ShareIcon, SnowflakeIcon, TruckIcon, JarIcon } from '../components/Icons'
-import { CheckRow } from '../components/SwipeRow'
 import { toast } from '../components/Toast'
 import { WeekPager } from '../components/WeekPager'
 import { retryPlan, toggleChecked } from '../data'
@@ -38,7 +37,7 @@ export function Grocery({
 }: {
   weeks: IsoDate[]
   index: number
-  onIndex: (i: number, how?: 'swipe') => void
+  onIndex: (i: number) => void
   segment: GrocerySegment
   onSegment: (s: GrocerySegment) => void
 }) {
@@ -104,24 +103,12 @@ export function Grocery({
       <WeekPager
         count={weeks.length}
         index={index}
-        onIndexChange={(i) => onIndex(i, 'swipe')}
+        onIndexChange={onIndex}
         renderPage={(i, active) => (
-          <WeekLists weekStart={weeks[i]!} segment={active ? segment : i > index ? 'list' : 'storing'} onSegment={active ? onSegment : () => {}} />
+          (active ? segment : 'list') === 'list' ? <ShoppingList weekStart={weeks[i]!} /> : <Storing weekStart={weeks[i]!} />
         )}
       />
     </section>
-  )
-}
-
-function WeekLists({ weekStart, segment, onSegment }: { weekStart: IsoDate; segment: GrocerySegment; onSegment: (s: GrocerySegment) => void }) {
-  return (
-    <WeekPager
-      nested
-      count={2}
-      index={segment === 'list' ? 0 : 1}
-      onIndexChange={(i) => onSegment(i === 0 ? 'list' : 'storing')}
-      renderPage={(i) => (i === 0 ? <ShoppingList weekStart={weekStart} /> : <Storing weekStart={weekStart} />)}
-    />
   )
 }
 
@@ -188,20 +175,22 @@ function ShoppingList({ weekStart }: { weekStart: IsoDate }) {
                   const on = checked.includes(l.itemId)
                   return (
                     <li key={l.itemId}>
-                      <CheckRow checked={on} onToggle={() => toggleChecked(weekStart, l.itemId)}>
-                        <div className={`list-row${on ? ' checked' : ''}`}>
-                          <button type="button" className="check-circle" aria-label={on ? `Uncheck ${l.name}` : `Check off ${l.name}`} aria-pressed={on} onClick={() => toggleChecked(weekStart, l.itemId)}>
-                            {on && <CheckIcon size={13} />}
-                          </button>
-                          <div className="row-text">
-                            <div className="row-name">{l.name}</div>
-                            <div className="row-sub">
-                              {l.packages}× {l.packageLabel}
-                            </div>
+                      <button
+                        type="button"
+                        className={`list-row${on ? ' checked' : ''}`}
+                        aria-pressed={on}
+                        aria-label={on ? `Uncheck ${l.name}` : `Check off ${l.name}`}
+                        onClick={() => toggleChecked(weekStart, l.itemId)}
+                      >
+                        <span className="check-circle">{on && <CheckIcon size={13} />}</span>
+                        <div className="row-text">
+                          <div className="row-name">{l.name}</div>
+                          <div className="row-sub">
+                            {l.packages}× {l.packageLabel}
                           </div>
-                          <div className="row-price">{money(l.price)}</div>
                         </div>
-                      </CheckRow>
+                        <div className="row-price">{money(l.price)}</div>
+                      </button>
                     </li>
                   )
                 })}

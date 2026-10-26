@@ -2,7 +2,7 @@
 
 :root {
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', Inter, system-ui, sans-serif;
-  --safe-top: max(env(safe-area-inset-top), 54px);
+  --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom);
   --ink: #000;
   --ink-2: #0f0f11;
@@ -316,20 +316,24 @@ img {
 .week-pager {
   flex: 1;
   min-height: 0;
-  overflow: hidden;
-  position: relative;
-  touch-action: pan-y;
-}
-.week-track {
   display: flex;
-  height: 100%;
-  will-change: transform;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.week-pager::-webkit-scrollbar {
+  display: none;
 }
 .week-page {
   flex: none;
   width: 100%;
   height: 100%;
   position: relative;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 .page-scroll {
   height: 100%;
@@ -337,7 +341,6 @@ img {
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
   padding: 0 var(--pad) calc(var(--tabbar-h) + var(--tabbar-bottom) + 24px);
-  touch-action: pan-y;
 }
 .home .page-scroll {
   padding-top: 22px;
@@ -500,84 +503,6 @@ img {
   to {
     background-position: -200% 0;
   }
-}
-
-/* ---------- Swipe rows ---------- */
-
-.swipe-row {
-  position: relative;
-  overflow: hidden;
-  touch-action: pan-y;
-}
-.swipe-content {
-  position: relative;
-  z-index: 1;
-  will-change: transform;
-}
-.dinner-list .swipe-content {
-  background: transparent;
-}
-.row-actions {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  opacity: var(--reveal, 0);
-}
-.row-action {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #fff;
-}
-.row-action.neutral {
-  background: #8c7f97;
-}
-.row-action.danger {
-  background: #d8574a;
-}
-.row-action:first-child {
-  border-radius: 16px 0 0 16px;
-}
-.row-action:last-child {
-  border-radius: 0 16px 16px 0;
-}
-.dinner-list .row-actions {
-  top: 20px;
-  bottom: 17px;
-}
-
-.row-check-bg {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-left: 18px;
-  background: var(--green);
-  color: #fff;
-  font-weight: 600;
-  font-size: 15px;
-  opacity: min(1, calc(var(--pull, 0) * 1.4));
-}
-.row-check-bg svg {
-  transform: scale(calc(0.6 + var(--pull, 0) * 0.4));
-  transition: transform 0.15s;
-}
-.check-row.armed .row-check-bg svg {
-  transform: scale(1.15);
-}
-.check-row.is-checked .row-check-bg {
-  background: #9a948d;
-}
-.check-row .swipe-content {
-  background: var(--card);
 }
 
 /* ---------- Tab bar ---------- */
@@ -1286,7 +1211,8 @@ img {
 }
 .sticky-head {
   position: sticky;
-  top: 0;
+  /* Sticky offsets start inside the scroller's top padding; cancel it so the header pins to the edge. */
+  top: calc(-1 * (var(--safe-top) + 21.5px));
   z-index: 3;
   display: flex;
   align-items: center;

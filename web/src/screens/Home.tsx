@@ -1,7 +1,6 @@
 import type { IsoDate, PlannedDinner } from '../../../shared/domain'
 import { Logo } from '../components/Logo'
-import { DotsIcon, SwapIcon, ThumbDown, ThumbUp, TrashIcon } from '../components/Icons'
-import { ActionRow } from '../components/SwipeRow'
+import { DotsIcon, SwapIcon, ThumbDown, ThumbUp } from '../components/Icons'
 import { WeekChips } from '../components/WeekChips'
 import { WeekPager } from '../components/WeekPager'
 import { canPlan, planWeek, retryPlan } from '../data'
@@ -103,12 +102,6 @@ function DinnerRow({ weekStart, dinner: d }: { weekStart: IsoDate; dinner: Plann
   const planning = useApp((s) => s.planning[weekStart] ?? false)
   const open = () => push({ kind: 'recipe', id: d.recipeId, weekStart, day: d.day })
   return (
-    <ActionRow
-      actions={[
-        { label: 'Swap', icon: <SwapIcon size={22} />, tone: 'neutral', onPress: () => swapDinner(weekStart, d) },
-        { label: 'Remove', icon: <TrashIcon size={22} />, tone: 'danger', onPress: () => removeDinner(weekStart, d) },
-      ]}
-    >
       <div className="dinner" role="button" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open()}>
         <img className="dinner-img" src={d.image} alt="" loading="lazy" draggable={false} />
         <div className="dinner-body">
@@ -151,6 +144,5 @@ function DinnerRow({ weekStart, dinner: d }: { weekStart: IsoDate; dinner: Plann
           Swap
         </button>
       </div>
-    </ActionRow>
   )
 }
