@@ -31,6 +31,8 @@ const recipe = (id: string): Recipe => ({
   ratingCount: 100,
   published: '2025-06-01',
   totalMinutes: 30,
+  prepMinutes: null,
+  cookMinutes: null,
   cuisine: 'Italian',
   servings: 4,
   ingredients: [{ raw: '1 lb penne', name: 'Penne', amount: 113, unit: 'g', itemId: 'pasta', qtyPerServing: 113 }],

@@ -17,6 +17,8 @@ export interface NytRecipeJsonLd {
   aggregateRating?: { ratingValue?: number | string; ratingCount?: number | string }
   recipeYield?: string | number | (string | number)[]
   totalTime?: string
+  prepTime?: string // ISO 8601 duration; NYT omits prep and cook on about a quarter of recent recipes
+  cookTime?: string
   datePublished?: string // ISO timestamp
   recipeCuisine?: string
   recipeCategory?: string

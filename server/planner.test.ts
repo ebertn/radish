@@ -30,6 +30,8 @@ const recipe = (id: string, uses: Record<ItemId, number>, over: Partial<Recipe> 
   ratingCount: 1000,
   published: '2025-06-01',
   totalMinutes: 30,
+  prepMinutes: null,
+  cookMinutes: null,
   cuisine: '',
   servings: 4,
   ingredients: Object.entries(uses).map(([itemId, qty]) => ({

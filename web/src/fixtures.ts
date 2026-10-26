@@ -406,6 +406,8 @@ function toRecipe(seed: RecipeSeed): Recipe {
     ratingCount: seed.ratingCount,
     published: '2025-06-01',
     totalMinutes: seed.minutes,
+    prepMinutes: Math.round(seed.minutes / 3),
+    cookMinutes: seed.minutes - Math.round(seed.minutes / 3),
     cuisine: seed.cuisine,
     servings: 4,
     ingredients: ingredients(seed.ingredients),

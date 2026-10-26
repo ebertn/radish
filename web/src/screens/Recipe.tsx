@@ -141,6 +141,13 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
             <Stat label="NYT rating" value={`${recipe.rating.toFixed(1)}★ (${compact(recipe.ratingCount)})`} />
             <Stat label="Cuisine" value={recipe.cuisine || '—'} />
           </div>
+          {recipe.cookMinutes !== null && (
+            <div className="stats-page">
+              <Stat label="Prep" value={recipe.prepMinutes !== null ? minutes(recipe.prepMinutes) : '—'} />
+              <Stat label="Cook" value={minutes(recipe.cookMinutes)} />
+              <Stat label="Total" value={minutes(recipe.totalMinutes)} />
+            </div>
+          )}
         </SnapPager>
 
         <h2 className="caps-heading">Ingredients</h2>

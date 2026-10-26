@@ -102,6 +102,8 @@ export interface Recipe {
   ratingCount: number
   published: IsoDate // NYT datePublished: when the recipe first ran
   totalMinutes: number
+  prepMinutes: number | null // NYT's own split of totalMinutes; null when NYT doesn't publish it
+  cookMinutes: number | null
   cuisine: string // "Middle Eastern"; "" when NYT gives none
   servings: number // NYT yield; ingredient quantities are already divided by it
   ingredients: RecipeIngredient[]
