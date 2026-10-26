@@ -8,15 +8,15 @@ const LABELS: Record<Tab, string> = { home: 'Home', kitchen: 'Kitchen', plan: 'P
 function TabIcon({ tab, active }: { tab: Tab; active: boolean }) {
   switch (tab) {
     case 'home':
-      return <HomeIcon filled={active} size={30} />
+      return <HomeIcon filled={active} size={28} />
     case 'kitchen':
-      return <FridgeIcon filled={active} size={30} />
+      return <FridgeIcon filled={active} size={28} />
     case 'plan':
-      return <CalendarIcon filled={active} size={30} />
+      return <CalendarIcon filled={active} size={28} />
     case 'grocery':
-      return <CartIcon filled={active} size={30} />
+      return <CartIcon filled={active} size={28} />
     case 'you':
-      return <PersonIcon filled={active} size={30} />
+      return <PersonIcon filled={active} size={28} />
   }
 }
 

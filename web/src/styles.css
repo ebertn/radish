@@ -16,8 +16,8 @@
   --chip-border: #e2dde6;
   --green: #5cbf6a;
   --pad: 18px;
-  --tabbar-h: 60px;
-  --tabbar-bottom: max(22px, calc(env(safe-area-inset-bottom) - 12px));
+  --tabbar-h: 67px;
+  --tabbar-bottom: max(15px, calc(env(safe-area-inset-bottom) - 19px));
   color-scheme: light;
 }
 
@@ -226,14 +226,14 @@ img {
   padding-top: calc(var(--safe-top) + 21.5px);
 }
 .large-title {
-  font-size: 34px;
+  font-size: 31.5px;
   line-height: 41px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  padding: 0 20px;
+  padding: 0 18px;
 }
 .screen-scroll .large-title {
-  padding: 0 2px;
+  padding: 0;
 }
 
 /* ---------- Week chips ---------- */
@@ -395,11 +395,11 @@ img {
 }
 .dinner-title {
   margin-top: 2px;
-  font-size: 19px;
+  font-size: 18.5px;
   line-height: 22px;
   font-weight: 500;
-  letter-spacing: -0.012em;
-  max-width: 182px;
+  letter-spacing: -0.03em;
+  max-width: 178px;
 }
 .dinner-meta {
   display: flex;
@@ -591,10 +591,10 @@ img {
   transform: translateX(-50%);
   display: flex;
   padding: 0 8px;
-  border-radius: 30px;
-  background: rgba(255, 255, 255, 0.42);
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
-  backdrop-filter: blur(16px) saturate(1.6);
+  border-radius: 34px;
+  background: rgba(255, 250, 248, 0.6);
+  -webkit-backdrop-filter: blur(22px) saturate(1.8);
+  backdrop-filter: blur(22px) saturate(1.8);
   border: 1px solid rgba(255, 255, 255, 0.75);
   box-shadow:
     0 0 0 0.5px rgba(80, 60, 70, 0.28),
@@ -606,8 +606,8 @@ img {
 .tabbar-pill {
   --slot: calc((100% - 16px) / 5);
   position: absolute;
-  top: 4px;
-  bottom: 4px;
+  top: 5px;
+  bottom: 5px;
   left: calc(8px - 2.5px);
   width: calc((100% - 16px) / 5 + 5px);
   border-radius: 26px;
@@ -632,7 +632,7 @@ img {
   padding-top: 2px;
 }
 .tab span {
-  font-size: 12.5px;
+  font-size: 11px;
   line-height: 14px;
   font-weight: 600;
   color: #1f1f22;
@@ -991,9 +991,9 @@ img {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-top: 5px;
+  margin-top: 4px;
   font-weight: 500;
-  font-size: 16px;
+  font-size: 14.5px;
 }
 .footer-note {
   text-align: center;
@@ -1035,7 +1035,7 @@ img {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 18px;
   padding: 0 var(--pad);
   font-size: 17px;
   font-weight: 500;
@@ -1053,7 +1053,7 @@ img {
   font-weight: 500;
 }
 .grocery-seg {
-  margin: 9px var(--pad) 0;
+  margin: 13px var(--pad) 0;
 }
 .grocery .page-dots {
   margin: 13px 0 12px;
@@ -1094,7 +1094,7 @@ img {
 }
 .total-sub {
   margin-top: 3px;
-  font-size: 16px;
+  font-size: 15px;
   line-height: 22px;
   color: var(--label);
 }
@@ -1120,7 +1120,7 @@ img {
   color: var(--muted);
 }
 .list-group {
-  margin-top: 27px;
+  margin-top: 20px;
 }
 .group-label {
   font-size: 12px;
