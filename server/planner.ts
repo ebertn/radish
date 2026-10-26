@@ -34,6 +34,26 @@ const CENTS_PER_STAR = 1500 // 0.1 adjusted star on one dinner is worth $1.50 of
 const JITTER = 200 // per-recipe seeded noise so different weeks get different plans
 const CUISINE_REPEAT = 300
 const PROTEIN_REPEAT = 400
+const DISH_REPEAT = 400
+
+// Dish formats a week shouldn't repeat, matched against the title. Index = format id.
+const DISHES: RegExp[] = [
+  /\b(pasta|spaghetti|linguine|rigatoni|penne|orecchiette|fusilli|bucatini|fettuccine|pappardelle|ziti|macaroni|lasagna|gnocchi|pastina|orzo)\b/,
+  /\brisotto\b/,
+  /\b(noodles?|ramen|udon|soba|lo mein|pad thai)\b/,
+  /\b(soup|stew|chowder|bisque)\b/,
+  /\b(curry|dal|daal|dhal)\b/,
+  /\b(tacos?|burritos?|enchiladas?|quesadillas?|fajitas?)\b/,
+  /\bsalad\b/,
+  /\b(bowls?|fried rice)\b/,
+  /\b(frittata|omelet|shakshuka|eggs)\b/,
+  /\bchili\b/,
+  /\b(burgers?|sandwich(es)?)\b/,
+  /\bmeatballs?\b/,
+]
+const dishOf = (title: string): number => DISHES.findIndex((re) => re.test(title.toLowerCase()))
+// "Italian American Inspired" and "Italian" are one cuisine for variety.
+const cuisineKey = (c: string): string => c.trim().toLowerCase().split(/\s+/)[0] ?? ''
 // Tuned on 12 real-corpus weeks: shared fresh items per week 1.7 -> 8.4, spoiling leftovers 1.9 -> 3.5, ratings unchanged.
 // Ratings barely separate top NYT recipes, so without a direct reuse reward the planner avoids waste by
 // picking ingredient-light dinners instead of sharing ingredients.
@@ -107,6 +127,7 @@ interface Prepared {
   quality: number
   meatless: boolean
   cuisine: number // -1 when unknown
+  dish: number // index into DISHES, -1 when none
   protein: number // item index of the main protein, -1 when none
 }
 
@@ -165,7 +186,7 @@ export function planWeek(input: PlanInput): WeekPlan {
       const value = (i: number) => (qty.get(i)! / items[i]!.packageSize) * items[i]!.basePrice
       for (const i of qty.keys()) if (!items[i]!.staple && (protein < 0 || value(i) > value(protein))) protein = i
     }
-    const c = r.cuisine.trim().toLowerCase()
+    const c = cuisineKey(r.cuisine)
     if (c && !cuisineIndex.has(c)) cuisineIndex.set(c, cuisineIndex.size)
     if (!jitter.has(r.id)) jitter.set(r.id, rng() * JITTER)
     return {
@@ -175,6 +196,7 @@ export function planWeek(input: PlanInput): WeekPlan {
       quality: (adjustedRating(r) - PRIOR_RATING) * CENTS_PER_STAR + jitter.get(r.id)!,
       meatless: isMeatless(r),
       cuisine: c ? cuisineIndex.get(c)! : -1,
+      dish: dishOf(r.title),
       protein,
     }
   }
@@ -206,6 +228,7 @@ export function planWeek(input: PlanInput): WeekPlan {
   const touched = new Int32Array(nItems)
   const cuisineCount = new Int32Array(Math.max(1, cuisineIndex.size))
   const proteinCount = new Int32Array(Math.max(1, nItems))
+  const dishCount = new Int32Array(DISHES.length)
 
   const slotRecipe = (plan: Int32Array, s: number): Prepared | null => {
     const fixed = keptPrepared.get(nights[s]!)
@@ -262,12 +285,14 @@ export function planWeek(input: PlanInput): WeekPlan {
       if (p.meatless) meatless++
       if (p.cuisine >= 0 && cuisineCount[p.cuisine]!++ > 0) variety += CUISINE_REPEAT
       if (p.protein >= 0 && proteinCount[p.protein]!++ > 0) variety += PROTEIN_REPEAT
+      if (p.dish >= 0 && dishCount[p.dish]!++ > 0) variety += DISH_REPEAT
     }
     for (let s = 0; s < plan.length; s++) {
       const p = slotRecipe(plan, s)
       if (!p) continue
       if (p.cuisine >= 0) cuisineCount[p.cuisine] = 0
       if (p.protein >= 0) proteinCount[p.protein] = 0
+      if (p.dish >= 0) dishCount[p.dish] = 0
     }
     // Empty slots during greedy construction could still be filled with meatless dinners.
     const short = Math.max(0, need - meatless - empty)
