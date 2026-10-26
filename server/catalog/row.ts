@@ -13,7 +13,6 @@ export const aisleRows =
     packageSize: number,
     packageLabel: string,
     basePrice: Cents,
-    imageName: string,
     searchTerm: string,
     extra: Extra = {},
   ): CatalogItem => ({
@@ -26,7 +25,6 @@ export const aisleRows =
     basePrice,
     allergens: [],
     avoid: [],
-    imageName,
     searchTerm,
     ...defaults,
     ...extra,

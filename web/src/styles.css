@@ -1739,6 +1739,12 @@ img {
   row-gap: 4px;
   margin-top: 11px;
 }
+/* The photos are shot on white, so on dark surfaces the grid becomes one white tabletop card. */
+html[data-theme='dark'] .ing-grid {
+  background: #fff;
+  border-radius: 18px;
+  padding: 6px 0;
+}
 .ing-grid img {
   width: 114px;
   height: 114px;

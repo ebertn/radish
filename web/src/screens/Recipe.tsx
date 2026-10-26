@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { IsoDate, Recipe as RecipeT, Step, Weekday } from '../../../shared/domain'
+import { ingredientPhoto, type IsoDate, type Recipe as RecipeT, type Step, type Weekday } from '../../../shared/domain'
 import { formatAmount, scaleAmount } from '../../../shared/quantity'
 import { ArrowUp, BookmarkIcon, CheckCircle, ChevronLeft, PencilIcon, QuestionIcon, ShareIcon, ThumbDown, ThumbUp, TimerIcon } from '../components/Icons'
 import { SnapPager } from '../components/SnapPager'
@@ -9,8 +9,6 @@ import { todayIso } from '../dates'
 import { minutes, money, plural, titleCase } from '../format'
 import { back, openSheet } from '../nav'
 import { useApp } from '../state'
-
-export const ingredientImage = (imageName: string) => `https://www.themealdb.com/images/ingredients/${encodeURIComponent(imageName)}.png`
 
 export function RecipeScreen({ id, weekStart, day }: { id: string; weekStart?: IsoDate; day?: Weekday }) {
   const recipe = useRecipe(id)
@@ -54,10 +52,15 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
     }
     return null
   })
-  const images = useMemo(() => {
-    const byId = new Map((catalog ?? []).map((c) => [c.id, c.imageName]))
-    const list = recipe.ingredients.map((i) => ({ name: i.name, image: (i.itemId && byId.get(i.itemId)) || titleCase(i.name.split(',')[0]!) }))
-    return list.slice(0, Math.min(9, Math.max(3, Math.floor(list.length / 3) * 3)))
+  const photos = useMemo(() => {
+    const byId = new Map((catalog ?? []).map((c) => [c.id, c]))
+    const seen = new Map<string, { name: string; src: string }>()
+    for (const i of recipe.ingredients) {
+      const item = i.itemId ? byId.get(i.itemId) : undefined
+      const src = item && ingredientPhoto(item)
+      if (item && src && !seen.has(item.id)) seen.set(item.id, { name: i.name, src })
+    }
+    return [...seen.values()]
   }, [catalog, recipe])
   const stepCount = recipe.phases.reduce((n, p) => n + p.steps.length, 0)
 
@@ -142,8 +145,8 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
 
         <h2 className="caps-heading">Ingredients</h2>
         <div className="ing-grid">
-          {images.map((i) => (
-            <img key={i.name} src={ingredientImage(i.image)} alt={i.name} loading="lazy" draggable={false} onError={(e) => (e.currentTarget.style.display = 'none')} />
+          {photos.map((p) => (
+            <img key={p.src} src={p.src} alt={p.name} loading="lazy" draggable={false} />
           ))}
         </div>
         <table className="ing-table">

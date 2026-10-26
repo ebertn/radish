@@ -16,7 +16,6 @@ const item = (id: string, over: Partial<CatalogItem> = {}): CatalogItem => ({
   keeping: 'shelf',
   shelfLifeDays: 365,
   staple: false,
-  imageName: id,
   searchTerm: id,
   ...over,
 })

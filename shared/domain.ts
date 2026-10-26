@@ -56,11 +56,13 @@ export interface CatalogItem {
   keeping: Keeping
   shelfLifeDays: number // after opening
   staple: boolean // lives in Kitchen's pantry list; bought once, lasts many weeks
-  imageName: string // TheMealDB ingredient image name: themealdb.com/images/ingredients/<imageName>.png
   searchTerm: string // query sent to a live price API (Kroger product search)
   gPerMl?: number // density, when recipes measure a gram-based item by volume (quinoa by the cup)
   gPerCount?: number // weight of one piece: counts a gram-based item ("2 carrots"), or weighs a counted one (limes sold per lb)
 }
+
+// Recipe pages show a whole-ingredient photo for every item except spices; scripts/ingredient-images.ts makes them.
+export const ingredientPhoto = (item: Pick<CatalogItem, 'id' | 'aisle'>) => (item.aisle === 'Spices' ? null : `/ingredients/${item.id}.webp`)
 
 // ---------- Recipes ----------
 

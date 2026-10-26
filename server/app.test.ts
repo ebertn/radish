@@ -19,7 +19,6 @@ const pasta: CatalogItem = {
   keeping: 'shelf',
   shelfLifeDays: 365,
   staple: false,
-  imageName: 'Penne Rigate',
   searchTerm: 'penne pasta',
 }
 
