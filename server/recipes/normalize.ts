@@ -33,11 +33,23 @@ export function skipReason(j: NytRecipeJsonLd, totalMinutes: number | null, imag
   if (totalMinutes > 120) return 'over 120 min'
   if (totalMinutes < 10) return 'under 10 min'
   if (ingredientLines(j).length < 4) return 'under 4 ingredients'
+  if (needsUnaskedEquipment(title, instructionTexts(j.recipeInstructions).join(' '))) return 'needs pressure cooker or grill'
   if (!image) return 'no image'
   return null
 }
 
 // NYT occasionally publishes a single string instead of a list.
+// The Plan screen only asks about an oven, slow cooker and air fryer, so a dinner that needs anything else
+// could land on someone who can't make it. Grilled dinners stay when they offer a broiler or grill pan.
+const PRESSURE_COOKER = /\b(?:pressure cooker|instant pot|multicooker)\b/i
+const GRILL = /\b(?:grill|grilled|charcoal)\b/i
+const INDOOR_GRILL_ALTERNATIVE = /\b(?:broil|broiler|grill pan|skillet|stovetop)\b/i
+function needsUnaskedEquipment(title: string, steps: string): boolean {
+  if (PRESSURE_COOKER.test(title)) return true
+  if (PRESSURE_COOKER.test(steps) && !/\b(?:dutch oven|stovetop|large pot)\b/i.test(steps)) return true
+  return GRILL.test(`${title} ${steps}`) && /\bgrill\b/i.test(steps) && !INDOOR_GRILL_ALTERNATIVE.test(steps)
+}
+
 const ingredientLines = (j: NytRecipeJsonLd): string[] =>
   ([] as unknown[]).concat(j.recipeIngredient ?? []).filter((l): l is string => typeof l === 'string')
 
