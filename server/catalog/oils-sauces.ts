@@ -9,8 +9,8 @@ const gluten: { allergens: Allergen[] } = { allergens: ['gluten'] }
 
 export const oilsSauces: CatalogItem[] = [
   // Oils and fats
-  r('olive-oil', 'Extra-virgin olive oil', 'ml', 1000, '33.8 fl oz', 1299, 'Extra Virgin Olive Oil', 'extra virgin olive oil'),
-  r('vegetable-oil', 'Neutral oil (vegetable or canola)', 'ml', 1420, '48 fl oz', 499, 'Vegetable Oil', 'vegetable oil 48 oz'),
+  r('olive-oil', 'Extra-virgin olive oil', 'ml', 1000, '33.8 fl oz', 1299, 'Extra Virgin Olive Oil', 'extra virgin olive oil', { gPerMl: 0.91 }),
+  r('vegetable-oil', 'Neutral oil (vegetable or canola)', 'ml', 1420, '48 fl oz', 499, 'Vegetable Oil', 'vegetable oil 48 oz', { gPerMl: 0.91 }),
   r('sesame-oil', 'Toasted sesame oil', 'ml', 207, '7 fl oz', 499, 'Sesame Seed Oil', 'toasted sesame oil', { allergens: ['sesame'] }),
   r('ghee', 'Ghee', 'g', 213, '7.5 oz jar', 899, 'Ghee', 'ghee clarified butter', { diet: 'vegetarian', allergens: ['dairy'], gPerMl: 0.9 }),
 
@@ -20,6 +20,7 @@ export const oilsSauces: CatalogItem[] = [
   r('red-wine-vinegar', 'Red wine vinegar', 'ml', 473, '16 fl oz', 349, 'Red Wine Vinegar', 'red wine vinegar'),
   r('white-wine-vinegar', 'White wine vinegar', 'ml', 473, '16 fl oz', 349, 'White Wine Vinegar', 'white wine vinegar'),
   r('rice-vinegar', 'Rice vinegar', 'ml', 355, '12 fl oz', 349, 'Rice Vinegar', 'unseasoned rice vinegar'),
+  r('white-vinegar', 'Distilled white vinegar', 'ml', 946, '32 fl oz', 249, 'White Vinegar', 'distilled white vinegar'),
   r('sherry-vinegar', 'Sherry vinegar', 'ml', 375, '12.7 fl oz', 599, 'Sherry vinegar', 'sherry vinegar'),
 
   // Asian sauces and pastes
@@ -67,5 +68,14 @@ export const oilsSauces: CatalogItem[] = [
 
   // Cooking wine
   r('dry-white-wine', 'Dry white wine (cooking)', 'ml', 750, '750 ml', 999, 'Dry White Wine', 'sauvignon blanc dry white wine', { keeping: 'fridge', shelfLifeDays: 30 }),
+  r('dry-sherry', 'Dry sherry', 'ml', 750, '750 ml', 1199, 'Sherry', 'dry fino sherry', { keeping: 'fridge', shelfLifeDays: 60 }),
+  r('dry-vermouth', 'Dry vermouth', 'ml', 375, '375 ml', 799, 'White Wine', 'dry vermouth', { keeping: 'fridge', shelfLifeDays: 60 }),
+  r('sake', 'Sake', 'ml', 300, '300 ml', 699, 'Sake', 'cooking sake', { keeping: 'fridge', shelfLifeDays: 60 }),
+  r('beer', 'Lager beer', 'ml', 355, '12 fl oz bottle', 199, 'Beer', 'lager beer bottle', { ...gluten, staple: false, shelfLifeDays: 2 }),
+  r('whole-grain-mustard', 'Whole-grain mustard', 'g', 227, '8 oz', 449, 'Wholegrain Mustard', 'whole grain mustard', { ...fridge, gPerMl: 1.05 }),
+  r('yellow-mustard', 'Yellow mustard', 'g', 397, '14 oz', 199, 'Mustard', 'yellow mustard', { ...fridge, gPerMl: 1.05 }),
+  r('horseradish', 'Prepared horseradish', 'g', 170, '6 oz jar', 349, 'Horseradish', 'prepared horseradish', { ...fridge, gPerMl: 1.0 }),
+  r('pomegranate-molasses', 'Pomegranate molasses', 'ml', 300, '10 fl oz', 599, 'Pomegranate Molasses', 'pomegranate molasses'),
+  r('molasses', 'Molasses', 'ml', 355, '12 fl oz', 499, 'Molasses', 'unsulphured molasses'),
   r('dry-red-wine', 'Dry red wine (cooking)', 'ml', 750, '750 ml', 999, 'Red Wine', 'cabernet sauvignon dry red wine', { keeping: 'fridge', shelfLifeDays: 30 }),
 ]

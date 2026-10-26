@@ -31,7 +31,7 @@ export const dairyEggs: CatalogItem[] = [
   r('ricotta', 'Whole-milk ricotta', 'g', 425, '15 oz', 449, 'Ricotta', 'whole milk ricotta cheese', { ...dairy, shelfLifeDays: 7, gPerMl: 1.0 }),
 
   // Hard and grating cheeses
-  r('parmesan', 'Parmigiano-Reggiano, wedge', 'g', 142, '5 oz', 699, 'Parmigiano-reggiano', 'parmigiano reggiano wedge', { ...dairy, shelfLifeDays: 30, gPerMl: 0.4 }),
+  r('parmesan', 'Parmigiano-Reggiano, wedge', 'g', 142, '5 oz', 699, 'Parmigiano-reggiano', 'parmigiano reggiano wedge', { ...dairy, shelfLifeDays: 30, gPerMl: 0.4, gPerCount: 30 }),
   r('grated-parmesan', 'Grated Parmesan', 'g', 227, '8 oz', 549, 'Parmesan Cheese', 'grated parmesan cheese', { ...dairy, shelfLifeDays: 30, gPerMl: 0.4 }),
   r('pecorino', 'Pecorino Romano', 'g', 142, '5 oz', 649, 'Pecorino', 'pecorino romano cheese', { ...dairy, shelfLifeDays: 30, gPerMl: 0.4 }),
   r('gruyere', 'Gruyère', 'g', 170, '6 oz', 799, 'Gruyère', 'gruyere cheese', { ...shredded, shelfLifeDays: 21 }),
@@ -40,7 +40,7 @@ export const dairyEggs: CatalogItem[] = [
   // Melting and slicing cheeses
   r('fresh-mozzarella', 'Fresh mozzarella', 'g', 227, '8 oz', 499, 'Mozzarella Balls', 'fresh mozzarella ball', { ...dairy, shelfLifeDays: 5 }),
   r('mozzarella', 'Shredded mozzarella', 'g', 227, '8 oz', 349, 'Mozzarella', 'shredded low moisture mozzarella', shredded),
-  r('cheddar', 'Sharp cheddar', 'g', 227, '8 oz', 349, 'Cheddar Cheese', 'sharp cheddar cheese block', { ...shredded, shelfLifeDays: 21 }),
+  r('cheddar', 'Sharp cheddar', 'g', 227, '8 oz', 349, 'Cheddar Cheese', 'sharp cheddar cheese block', { ...shredded, shelfLifeDays: 21, gPerCount: 21 }),
   r('monterey-jack', 'Monterey Jack', 'g', 227, '8 oz', 349, 'Monterey Jack Cheese', 'monterey jack cheese', { ...shredded, shelfLifeDays: 21 }),
   r('mexican-cheese-blend', 'Shredded Mexican cheese blend', 'g', 227, '8 oz', 349, 'Shredded Mexican Cheese', 'shredded mexican blend cheese', shredded),
   r('swiss-cheese', 'Swiss cheese', 'g', 227, '8 oz', 449, 'Swiss Cheese', 'sliced swiss cheese', { ...shredded, shelfLifeDays: 21, gPerCount: 21 }),

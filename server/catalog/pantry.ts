@@ -99,4 +99,13 @@ export const pantry: CatalogItem[] = [
   r('pepitas', 'Pepitas (pumpkin seeds)', 'g', 227, '8 oz', 499, 'Seeds', 'roasted pepitas pumpkin seeds', nuts(0.55, [])),
   r('dates', 'Medjool dates', 'g', 227, '8 oz', 499, 'Medjool Dates', 'pitted medjool dates', { shelfLifeDays: 90, gPerCount: 24 }),
   r('dried-cranberries', 'Dried cranberries', 'g', 170, '6 oz', 349, 'Dried cranberries', 'sweetened dried cranberries', { shelfLifeDays: 180, gPerMl: 0.5 }),
+  r('raisins', 'Raisins', 'g', 340, '12 oz', 349, 'Raisins', 'seedless raisins', { shelfLifeDays: 180, gPerMl: 0.6 }),
+  r('dried-apricots', 'Dried apricots', 'g', 170, '6 oz', 449, 'Dried Apricots', 'dried apricots', { shelfLifeDays: 180, gPerMl: 0.55, gPerCount: 8 }),
+  r('pecans', 'Pecans', 'g', 170, '6 oz', 649, 'Pecan Nuts', 'pecan halves', nuts(0.45)),
+  r('unsweetened-coconut', 'Unsweetened shredded coconut', 'g', 198, '7 oz', 399, 'Desiccated Coconut', 'unsweetened shredded coconut', { avoid: ['coconut'], shelfLifeDays: 180, gPerMl: 0.35 }),
+  r('black-olives', 'Black olives, pitted', 'g', 170, '6 oz can', 249, 'Black Olives', 'pitted ripe black olives', olives),
+  r('artichoke-hearts', 'Artichoke hearts', 'g', 396, '14 oz can', 349, 'Artichoke', 'artichoke hearts in water', { ...can(396), gPerMl: 0.7 }),
+  r('tamarind-paste', 'Tamarind paste', 'g', 227, '8 oz jar', 399, 'Tamarind Paste', 'tamarind paste concentrate', { keeping: 'fridge', shelfLifeDays: 180, gPerMl: 1.2 }),
+  r('nutritional-yeast', 'Nutritional yeast', 'g', 142, '5 oz', 699, 'Yeast', 'nutritional yeast flakes', { shelfLifeDays: 365, gPerMl: 0.2 }),
+  r('pearl-barley', 'Pearl barley', 'g', 454, '1 lb', 249, 'Barley', 'pearl barley', { ...gluten, shelfLifeDays: 365, gPerMl: 0.85 }),
 ]

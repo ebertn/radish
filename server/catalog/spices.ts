@@ -10,7 +10,7 @@ export const spices: CatalogItem[] = [
   r('kosher-salt', 'Kosher salt', 'g', 1361, '3 lb box', 449, 'Kosher Salt', 'kosher salt', { gPerMl: 0.7 }),
   r('table-salt', 'Fine salt', 'g', 737, '26 oz', 149, 'Salt', 'iodized table salt', { gPerMl: 1.2 }),
   r('flaky-salt', 'Flaky sea salt', 'g', 240, '8.5 oz', 699, 'Sea Salt', 'maldon flaky sea salt', { gPerMl: 0.5 }),
-  r('black-pepper', 'Black pepper', 'g', 113, '4 oz', 499, 'Black Pepper', 'whole black peppercorns grinder', { gPerMl: 0.5 }),
+  r('black-pepper', 'Black pepper', 'g', 113, '4 oz', 499, 'Black Pepper', 'whole black peppercorns grinder', { gPerMl: 0.5, gPerCount: 0.05 }),
 
   // Chiles and paprikas
   r('red-pepper-flakes', 'Red pepper flakes', 'g', 43, '1.5 oz', 349, 'Red Pepper Flakes', 'crushed red pepper flakes', { ...hot, gPerMl: 0.4 }),
@@ -51,4 +51,13 @@ export const spices: CatalogItem[] = [
   r('sichuan-peppercorns', 'Sichuan peppercorns', 'g', 28, '1 oz', 599, 'Szechuan Peppercorns', 'sichuan peppercorns', { ...hot, gPerMl: 0.3 }),
   r('sesame-seeds', 'Sesame seeds', 'g', 113, '4 oz', 449, 'Sesame Seed', 'toasted sesame seeds', { allergens: ['sesame'], gPerMl: 0.6 }),
   r('saffron', 'Saffron', 'g', 0.5, '0.5 g', 1199, 'Saffron', 'saffron threads', { gPerMl: 0.2 }),
+  r('allspice', 'Ground allspice', 'g', 48, '1.7 oz', 549, 'Allspice', 'ground allspice', { gPerMl: 0.4 }),
+  r('ground-cloves', 'Ground cloves', 'g', 42, '1.5 oz', 599, 'Cloves', 'ground cloves', { gPerMl: 0.45, gPerCount: 0.1 }),
+  r('ground-cardamom', 'Cardamom', 'g', 42, '1.5 oz', 899, 'Cardamom', 'ground cardamom', { gPerMl: 0.4, gPerCount: 0.15 }),
+  r('star-anise', 'Star anise', 'g', 14, '0.5 oz', 499, 'Star Anise', 'whole star anise', { gPerCount: 0.5, gPerMl: 0.2 }),
+  r('caraway-seeds', 'Caraway seeds', 'g', 37, '1.3 oz', 449, 'Caraway Seed', 'caraway seed', { gPerMl: 0.45 }),
+  r('mustard-seeds', 'Mustard seeds', 'g', 57, '2 oz', 449, 'Mustard Seeds', 'whole mustard seed', { gPerMl: 0.6 }),
+  r('fenugreek-seeds', 'Fenugreek seeds', 'g', 57, '2 oz', 499, 'Fenugreek', 'fenugreek seed', { gPerMl: 0.75 }),
+  r('cajun-seasoning', 'Cajun seasoning', 'g', 71, '2.5 oz', 399, 'Cajun Seasoning', 'cajun creole seasoning', { gPerMl: 0.5 }),
+  r('curry-leaves', 'Curry leaves', 'g', 14, '0.5 oz', 299, 'Curry Leaves', 'fresh curry leaves', { keeping: 'fridge', shelfLifeDays: 14, gPerCount: 0.1, aisle: 'Produce', staple: false }),
 ]

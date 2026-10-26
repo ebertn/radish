@@ -15,7 +15,7 @@ export const meatSeafood: CatalogItem[] = [
   r('chicken-thigh-bone-in', 'Chicken thighs, bone-in skin-on', 'g', 1134, '2.5 lb', 699, 'Chicken Thighs', 'bone in skin on chicken thighs', { gPerCount: 180 }),
   r('chicken-drumsticks', 'Chicken drumsticks', 'g', 1134, '2.5 lb', 549, 'Chicken drumsticks', 'chicken drumsticks', { gPerCount: 120 }),
   r('chicken-wings', 'Chicken wings', 'g', 907, '2 lb', 899, 'Chicken Wings', 'chicken wings', { gPerCount: 90 }),
-  r('whole-chicken', 'Whole chicken', 'g', 1814, '1 bird (4 lb)', 849, 'Chicken', 'whole fryer chicken', { gPerCount: 1814 }),
+  r('whole-chicken', 'Whole chicken', 'g', 1814, '1 bird (4 lb)', 849, 'Chicken', 'whole fryer chicken', { gPerCount: 1814, gPerMl: 0.55 }),
   r('ground-chicken', 'Ground chicken', 'g', 454, '1 lb', 599, 'Ground Chicken', 'ground chicken'),
   r('ground-turkey', 'Ground turkey', 'g', 454, '1 lb', 599, 'Turkey Mince', 'ground turkey 93% lean'),
 
@@ -72,7 +72,7 @@ export const meatSeafood: CatalogItem[] = [
   r('crab-meat', 'Lump crab meat', 'g', 227, '8 oz', 1599, 'Crab Meay', 'lump crab meat', { ...shellfish, keeping: 'fridge', shelfLifeDays: 3, gPerMl: 0.55 }),
 
   // Plant proteins (refrigerated case in produce)
-  r('extra-firm-tofu', 'Extra-firm tofu', 'g', 397, '14 oz', 249, 'Tofu', 'extra firm tofu', { aisle: 'Produce', diet: 'vegan', allergens: ['soy'], avoid: ['tofu'], keeping: 'fridge', shelfLifeDays: 5 }),
+  r('extra-firm-tofu', 'Extra-firm tofu', 'g', 397, '14 oz', 249, 'Tofu', 'extra firm tofu', { aisle: 'Produce', diet: 'vegan', allergens: ['soy'], avoid: ['tofu'], keeping: 'fridge', shelfLifeDays: 5, gPerCount: 397, gPerMl: 0.9 }),
   r('silken-tofu', 'Silken tofu', 'g', 349, '12.3 oz', 249, 'Silken Tofu', 'silken tofu', { aisle: 'Produce', diet: 'vegan', allergens: ['soy'], avoid: ['tofu'], keeping: 'fridge', shelfLifeDays: 4 }),
   r('tempeh', 'Tempeh', 'g', 227, '8 oz', 349, 'Tempeh', 'tempeh', { aisle: 'Produce', diet: 'vegan', allergens: ['soy'], keeping: 'fridge', shelfLifeDays: 7 }),
 ]
