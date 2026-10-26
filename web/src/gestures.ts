@@ -224,6 +224,8 @@ export function attachMouseSwipe(el: HTMLElement): () => void {
   let dragging = false
   const down = (e: PointerEvent) => {
     if (e.pointerType === 'touch' || (e.pointerType === 'mouse' && e.button !== 0)) return
+    // Controls that drag sideways themselves (the budget slider) keep their drags.
+    if ((e.target as Element).closest('.slider, input, textarea')) return
     id = e.pointerId
     startX = lastX = e.clientX
     startLeft = el.scrollLeft

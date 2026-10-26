@@ -18,6 +18,10 @@ export function WeekPager({
   const ref = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(index)
   const latest = useRef({ index, onIndexChange })
+  // The index this pager last reported itself, so its echo doesn't trigger a programmatic scroll mid-swipe.
+  const reported = useRef<number | null>(null)
+  // Target of a programmatic glide; pages passed on the way aren't reported.
+  const gliding = useRef<number | null>(null)
   latest.current = { index, onIndexChange }
 
   const pageAt = (el: HTMLElement) => Math.round(el.scrollLeft / Math.max(1, el.clientWidth))
@@ -31,36 +35,38 @@ export function WeekPager({
     return () => ro.disconnect()
   }, [])
 
-  // Chip and dot taps glide to the page; a finished swipe is already there.
+  // Chip and dot taps glide to the page; during a swipe the finger is already taking it there.
   useEffect(() => {
     const el = ref.current!
-    if (Math.abs(el.scrollLeft - index * el.clientWidth) > 1) el.scrollTo({ left: index * el.clientWidth, behavior: 'smooth' })
+    if (reported.current === index) return
+    reported.current = null
+    if (Math.abs(el.scrollLeft - index * el.clientWidth) > 1) {
+      gliding.current = index
+      el.scrollTo({ left: index * el.clientWidth, behavior: 'smooth' })
+    }
   }, [index])
 
   useEffect(() => {
     const el = ref.current!
-    let timer = 0
-    // scrollend isn't everywhere yet; the timer covers browsers without it.
-    const settle = () => {
-      clearTimeout(timer)
-      const i = pageAt(el)
-      if (i !== latest.current.index && Math.abs(el.scrollLeft - i * el.clientWidth) < 2) {
+    // Report the week as soon as the page under the viewport changes, not when the scroll settles:
+    // iOS keeps firing momentum scroll events, which delayed the chips and dots by seconds.
+    const onScroll = () => {
+      const i = Math.max(0, Math.min(el.children.length - 1, pageAt(el)))
+      setNear(i)
+      if (gliding.current !== null) {
+        if (Math.abs(el.scrollLeft - gliding.current * el.clientWidth) < 2) gliding.current = null
+        return
+      }
+      if (i !== latest.current.index) {
+        reported.current = i
         haptic()
         latest.current.onIndexChange(i)
       }
     }
-    const onScroll = () => {
-      setNear(pageAt(el))
-      clearTimeout(timer)
-      timer = window.setTimeout(settle, 150)
-    }
     el.addEventListener('scroll', onScroll, { passive: true })
-    el.addEventListener('scrollend', settle)
     const detach = attachMouseSwipe(el)
     return () => {
-      clearTimeout(timer)
       el.removeEventListener('scroll', onScroll)
-      el.removeEventListener('scrollend', settle)
       detach()
     }
   }, [])

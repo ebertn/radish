@@ -1,7 +1,9 @@
+import { useLayoutEffect, useRef } from 'react'
 import type { Allergen, Avoidable, Diet, DinnerTime, EatingStyle, Equipment, IsoDate, Weekday } from '../../../shared/domain'
 import { Chip, Segmented, Slider, Stepper, Toggle } from '../components/Controls'
 import { LockIcon, SearchIcon, UpDownIcon } from '../components/Icons'
 import { WeekChips } from '../components/WeekChips'
+import { WeekPager } from '../components/WeekPager'
 import { ensureStores } from '../data'
 import { DAY_LETTERS, rangeLabel, weekName } from '../dates'
 import { money, plural, wholeMoney } from '../format'
@@ -66,16 +68,39 @@ export function storeLabel(name: string, priceSource: 'live' | 'estimate') {
 }
 
 export function Plan({ weeks, index, onIndex }: { weeks: IsoDate[]; index: number; onIndex: (i: number) => void }) {
+  const scrollTop = useRef(0)
   return (
     <section className="screen plan">
       <header className="screen-head">
         <h1 className="large-title">Plan</h1>
         <WeekChips weeks={weeks} index={index} onSelect={onIndex} />
       </header>
-      <div className="screen-scroll">
-        <PlanBody weekStart={weeks[index]!} />
-      </div>
+      <WeekPager count={weeks.length} index={index} onIndexChange={onIndex} renderPage={(i) => <PlanPage weekStart={weeks[i]!} scrollTop={scrollTop} />} />
     </section>
+  )
+}
+
+// Settings are the same every week; only the top card changes. All mounted pages share one scroll
+// position so swiping to another week keeps you where you were.
+function PlanPage({ weekStart, scrollTop }: { weekStart: IsoDate; scrollTop: { current: number } }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current!
+    el.scrollTop = scrollTop.current
+    const sync = () => {
+      if (el.closest('.week-page')?.getAttribute('aria-hidden') === 'true') return
+      scrollTop.current = el.scrollTop
+      for (const other of el.closest('.week-pager')?.querySelectorAll<HTMLElement>('.page-scroll') ?? []) {
+        if (other !== el) other.scrollTop = el.scrollTop
+      }
+    }
+    el.addEventListener('scroll', sync, { passive: true })
+    return () => el.removeEventListener('scroll', sync)
+  }, [])
+  return (
+    <div ref={ref} className="page-scroll plan-scroll">
+      <PlanBody weekStart={weekStart} />
+    </div>
   )
 }
 

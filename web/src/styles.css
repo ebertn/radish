@@ -1012,7 +1012,8 @@ img {
 .chips .chip.selected {
   padding: 0 9.5px;
 }
-.plan .screen-scroll {
+.plan .page-scroll {
+  padding-top: 18px;
   padding-bottom: 230px;
 }
 .chips {
