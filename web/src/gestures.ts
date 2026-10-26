@@ -51,7 +51,6 @@ export function attachDrag(el: HTMLElement, opts: DragOptions): () => void {
   let startX = 0
   let startY = 0
   let locked = false
-  let dragged = false
   const tracker = new VelocityTracker()
   const self = {}
 
@@ -64,7 +63,6 @@ export function attachDrag(el: HTMLElement, opts: DragOptions): () => void {
     startX = e.clientX
     startY = e.clientY
     locked = false
-    dragged = false
     tracker.add(e)
   }
 
@@ -83,7 +81,6 @@ export function attachDrag(el: HTMLElement, opts: DragOptions): () => void {
         return
       }
       locked = true
-      dragged = true
       owners.set(e.pointerId, self)
       try {
         el.setPointerCapture(e.pointerId)
@@ -103,7 +100,10 @@ export function attachDrag(el: HTMLElement, opts: DragOptions): () => void {
     if (e.pointerId !== pointerId) return
     pointerId = null
     if (owners.get(e.pointerId) === self) owners.delete(e.pointerId)
-    if (locked) opts.onEnd(info(e))
+    if (locked) {
+      swallowNextClick(el)
+      opts.onEnd(info(e))
+    }
     locked = false
     tracker.add(e)
   }
@@ -116,15 +116,6 @@ export function attachDrag(el: HTMLElement, opts: DragOptions): () => void {
     locked = false
   }
 
-  // A drag must not also count as a tap on whatever is under the finger.
-  function click(e: MouseEvent) {
-    if (dragged) {
-      e.stopPropagation()
-      e.preventDefault()
-      dragged = false
-    }
-  }
-
   // Touch scrolling still starts natively along the other axis; block it only once we've locked.
   function touchmove(e: TouchEvent) {
     if (locked && e.cancelable) e.preventDefault()
@@ -135,7 +126,6 @@ export function attachDrag(el: HTMLElement, opts: DragOptions): () => void {
   el.addEventListener('pointerup', up)
   el.addEventListener('pointercancel', cancel)
   el.addEventListener('lostpointercapture', cancel)
-  el.addEventListener('click', click, true)
   el.addEventListener('touchmove', touchmove, { passive: false })
   return () => {
     el.removeEventListener('pointerdown', down)
@@ -143,9 +133,21 @@ export function attachDrag(el: HTMLElement, opts: DragOptions): () => void {
     el.removeEventListener('pointerup', up)
     el.removeEventListener('pointercancel', cancel)
     el.removeEventListener('lostpointercapture', cancel)
-    el.removeEventListener('click', click, true)
     el.removeEventListener('touchmove', touchmove)
   }
+}
+
+// A drag must not also count as a tap on whatever is under the finger. Listen on window in the
+// capture phase so this runs before React's delegated handlers on #root.
+function swallowNextClick(el: HTMLElement) {
+  const stop = (e: MouseEvent) => {
+    if (!el.contains(e.target as Node)) return
+    e.stopPropagation()
+    e.preventDefault()
+    window.removeEventListener('click', stop, true)
+  }
+  window.addEventListener('click', stop, true)
+  setTimeout(() => window.removeEventListener('click', stop, true), 0)
 }
 
 // iOS-style resistance past an edge: the further you pull, the less it moves.

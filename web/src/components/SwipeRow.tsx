@@ -1,13 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { attachDrag, haptic, rubberband, spring } from '../gestures'
 import { CheckIcon } from './Icons'
+import { closeOpenRow, getOpenRow, setOpenRow, usePagerBridge, type PagerHandle } from './swipeShared'
 
-// Only one row is open at a time; opening another row, paging, or tapping elsewhere closes it.
-let openRow: { close: () => void } | null = null
-export function closeOpenRow() {
-  openRow?.close()
-  openRow = null
-}
 
 export interface RowAction {
   label: string
@@ -17,9 +12,11 @@ export interface RowAction {
 }
 
 const ACTION_W = 78
+const HANDOFF = 44 // px dragged past the fully revealed actions before the pager takes over
 
 // Swipe left to reveal trailing actions (Mail-style). A row only claims leftward swipes while
-// closed, and rightward ones while open, so the week pager around it still gets the rest.
+// closed, and rightward ones while open, so the week pager around it still gets the rest. Drag
+// well past the actions and the row springs shut and hands the gesture to the pager.
 export function ActionRow({ actions, children, className = '' }: { actions: RowAction[]; children: ReactNode; className?: string }) {
   const content = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -27,6 +24,10 @@ export function ActionRow({ actions, children, className = '' }: { actions: RowA
   const isOpen = useRef(false)
   const stop = useRef<() => void>(() => {})
   const width = actions.length * ACTION_W
+  const bridge = usePagerBridge()
+  const bridgeRef = useRef(bridge)
+  bridgeRef.current = bridge
+  const pager = useRef<PagerHandle | null>(null)
 
   const apply = (v: number) => {
     x.current = v
@@ -39,9 +40,10 @@ export function ActionRow({ actions, children, className = '' }: { actions: RowA
     stop.current()
     isOpen.current = open
     if (open) {
-      if (openRow && openRow !== handle.current) openRow.close()
-      openRow = handle.current
-    } else if (openRow === handle.current) openRow = null
+      const current = getOpenRow()
+      if (current && current !== handle.current) current.close()
+      setOpenRow(handle.current)
+    } else if (getOpenRow() === handle.current) setOpenRow(null)
     stop.current = spring(x.current, open ? -width : 0, velocity, apply, undefined, { stiffness: 420, damping: 40 })
   }
   const close = () => settle(false)
@@ -54,15 +56,27 @@ export function ActionRow({ actions, children, className = '' }: { actions: RowA
       shouldLock: (dx) => (isOpen.current ? dx > 0 : dx < 0),
       onStart: () => {
         stop.current()
-        if (openRow && openRow !== handle.current) closeOpenRow()
+        pager.current = null
+        if (getOpenRow() && getOpenRow() !== handle.current) closeOpenRow()
       },
-      onMove: ({ dx }) => {
-        let v = (isOpen.current ? -width : 0) + dx
+      onMove: ({ dx, event }) => {
+        if (pager.current) return pager.current.move(event.clientX)
+        const raw = (isOpen.current ? -width : 0) + dx
+        if (raw < -width - HANDOFF) {
+          pager.current = bridgeRef.current?.begin(event.clientX, -1) ?? null
+          if (pager.current) return settle(false)
+        }
+        let v = raw
         if (v > 0) v = rubberband(v, 200, 0.3)
         else if (v < -width) v = -width + rubberband(v + width, 200, 0.4)
         apply(v)
       },
-      onEnd: ({ vx }) => {
+      onEnd: ({ vx, event }) => {
+        if (pager.current) {
+          pager.current.end(event.clientX, vx)
+          pager.current = null
+          return
+        }
         const projected = x.current + vx * 140
         settle(projected < -width / 2, vx)
       },
@@ -104,8 +118,10 @@ export function ActionRow({ actions, children, className = '' }: { actions: RowA
 }
 
 const CHECK_AT = 84
+const CHECK_HANDOFF = 176
 
-// Swipe right to check off (or un-check). Leftward swipes pass through to the pager.
+// Swipe right to check off (or un-check). Leftward swipes pass through to the pager; a long pull
+// past the check-off zone hands the gesture to the pager without checking anything.
 export function CheckRow({ checked, onToggle, children, className = '' }: { checked: boolean; onToggle: () => void; children: ReactNode; className?: string }) {
   const content = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -114,6 +130,10 @@ export function CheckRow({ checked, onToggle, children, className = '' }: { chec
   const stop = useRef<() => void>(() => {})
   const latest = useRef(onToggle)
   latest.current = onToggle
+  const bridge = usePagerBridge()
+  const bridgeRef = useRef(bridge)
+  bridgeRef.current = bridge
+  const pager = useRef<PagerHandle | null>(null)
 
   const apply = (v: number) => {
     x.current = v
@@ -128,9 +148,20 @@ export function CheckRow({ checked, onToggle, children, className = '' }: { chec
       shouldLock: (dx) => dx > 0,
       onStart: () => {
         stop.current()
+        pager.current = null
         closeOpenRow()
       },
-      onMove: ({ dx }) => {
+      onMove: ({ dx, event }) => {
+        if (pager.current) return pager.current.move(event.clientX)
+        if (dx > CHECK_HANDOFF) {
+          pager.current = bridgeRef.current?.begin(event.clientX, 1) ?? null
+          if (pager.current) {
+            armed.current = false
+            root.current?.classList.remove('armed')
+            stop.current = spring(x.current, 0, 0, apply, undefined, { stiffness: 380, damping: 36 })
+            return
+          }
+        }
         const v = Math.max(0, dx > CHECK_AT * 1.6 ? CHECK_AT * 1.6 + rubberband(dx - CHECK_AT * 1.6, 300, 0.5) : dx)
         apply(v)
         const nowArmed = v >= CHECK_AT
@@ -140,7 +171,12 @@ export function CheckRow({ checked, onToggle, children, className = '' }: { chec
           haptic(nowArmed ? 10 : 4)
         }
       },
-      onEnd: ({ vx }) => {
+      onEnd: ({ vx, event }) => {
+        if (pager.current) {
+          pager.current.end(event.clientX, vx)
+          pager.current = null
+          return
+        }
         const commit = armed.current || (vx > 0.6 && x.current > 30)
         armed.current = false
         root.current?.classList.remove('armed')
