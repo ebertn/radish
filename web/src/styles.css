@@ -1951,6 +1951,12 @@ html[data-theme='dark'] .ing-grid {
   color: var(--link);
   text-decoration: none;
 }
+.macros {
+  margin-top: 10px;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--label);
+}
 .cooked-bar {
   position: absolute;
   left: 0;

@@ -25,7 +25,7 @@ export interface NytRecipeJsonLd {
   keywords?: string
   recipeIngredient?: string[]
   recipeInstructions?: ({ '@type'?: string; text?: string } | string)[]
-  nutrition?: { proteinContent?: string; carbohydrateContent?: string } // "29.8 grams", per serving
+  nutrition?: { calories?: string; proteinContent?: string; carbohydrateContent?: string; fatContent?: string } // "29.8 grams", per serving
   mainEntityOfPage?: { '@id'?: string }
 }
 

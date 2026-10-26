@@ -212,6 +212,11 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
           <a className="nyt-link" href={recipe.url} target="_blank" rel="noreferrer">
             Original recipe on NYT Cooking
           </a>
+          {recipe.macros && (
+            <p className="macros">
+              Per serving · {recipe.macros.calories} cal · {recipe.macros.protein}g protein · {recipe.macros.carbs}g carbs · {recipe.macros.fat}g fat
+            </p>
+          )}
         </div>
       </article>
     </>

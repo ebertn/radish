@@ -66,6 +66,14 @@ export const ingredientPhoto = (item: Pick<CatalogItem, 'id' | 'aisle'>) => (ite
 
 // ---------- Recipes ----------
 
+// Per serving, as NYT publishes it: calories in kcal, the rest in grams.
+export interface Macros {
+  calories: number
+  protein: number
+  carbs: number
+  fat: number
+}
+
 export type Equipment = 'oven' | 'slowCooker' | 'airFryer'
 export type EatingStyle = 'paleo' | 'keto' | 'highProtein' | 'lowerCarb' | 'mediterranean'
 export type Level = 'Easy' | 'Moderate' | 'Involved'
@@ -116,6 +124,7 @@ export interface Recipe {
   difficulty: Level
   cleanup: Level
   kidFriendly: boolean
+  macros: Macros | null // NYT's per-serving nutrition; null when NYT doesn't publish it
 }
 
 // ---------- Stores and prices ----------

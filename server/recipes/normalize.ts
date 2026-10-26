@@ -1,5 +1,5 @@
 // Raw NYT JSON-LD -> domain Recipes, plus a quality report. Pure: the catalog is passed in.
-import type { CatalogItem, Recipe, RecipeIngredient } from '../../shared/domain.ts'
+import type { CatalogItem, Macros, Recipe, RecipeIngredient } from '../../shared/domain.ts'
 import {
   deriveAllergens, deriveAvoid, deriveCleanup, deriveDiet, deriveDifficulty, deriveEquipment, deriveKidFriendly,
   deriveStyles, type DeriveInput,
@@ -82,6 +82,14 @@ const grams = (s: string | undefined): number | null => {
   const n = Number.parseFloat(s ?? '')
   return Number.isFinite(n) ? n : null
 }
+function macrosOf(n: NytRecipeJsonLd['nutrition']): Macros | null {
+  const calories = grams(n?.calories)
+  const protein = grams(n?.proteinContent)
+  const carbs = grams(n?.carbohydrateContent)
+  const fat = grams(n?.fatContent)
+  if (calories === null || protein === null || carbs === null || fat === null) return null
+  return { calories: Math.round(calories), protein: Math.round(protein), carbs: Math.round(carbs), fat: Math.round(fat) }
+}
 const decode = (s: string) =>
   s.replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, '’').replace(/&quot;/g, '"').replace(/<[^>]+>/g, '').trim()
 
@@ -157,6 +165,7 @@ export function normalizeRecipe(r: RawRecipe, matcher: Matcher): { recipe: Recip
     difficulty,
     cleanup: deriveCleanup(instructions),
     kidFriendly: deriveKidFriendly(x, avoid, difficulty),
+    macros: macrosOf(j.nutrition),
   }
   return { recipe, reason: null, lines }
 }

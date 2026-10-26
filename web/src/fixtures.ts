@@ -422,6 +422,7 @@ function toRecipe(seed: RecipeSeed): Recipe {
     difficulty: seed.difficulty ?? 'Moderate',
     cleanup: seed.cleanup ?? 'Easy',
     kidFriendly: seed.cuisine === 'American',
+    macros: null,
   }
 }
 

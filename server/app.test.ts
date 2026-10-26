@@ -45,6 +45,7 @@ const recipe = (id: string): Recipe => ({
   difficulty: 'Easy',
   cleanup: 'Easy',
   kidFriendly: true,
+  macros: null,
 })
 
 const store: StoreRecord = {

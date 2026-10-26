@@ -51,6 +51,7 @@ const recipe = (id: string, uses: Record<ItemId, number>, over: Partial<Recipe> 
   difficulty: 'Easy',
   cleanup: 'Easy',
   kidFriendly: true,
+  macros: null,
   ...over,
 })
 
