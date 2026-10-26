@@ -28,7 +28,7 @@ export function Kitchen() {
       ...SECTIONS.map((s) => ({ ...s, items: staples.filter((c) => c.aisle === s.aisle) })),
       { aisle: 'Other' as Aisle, icon: <JarIcon size={18} />, items: rest },
     ]
-      .map((s) => ({ ...s, items: [...s.items].sort((a, b) => a.name.localeCompare(b.name)) }))
+      .map((s) => ({ ...s, items: [...s.items].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) }))
       .filter((s) => s.items.length)
   }, [catalog, q])
   const freezerShown = freezer.filter((f) => !q || f.name.toLowerCase().includes(q))
@@ -60,9 +60,6 @@ export function Kitchen() {
                       {fractionWords(f.fraction)}, frozen {monthDay(f.frozenOn)}
                     </div>
                   </div>
-                  <button type="button" className="used-btn" aria-label={`Used up ${f.name}`} onClick={() => setState((s) => ({ freezer: s.freezer.filter((x) => x.itemId !== f.itemId) }))}>
-                    Used
-                  </button>
                 </li>
               ))}
             </ul>

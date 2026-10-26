@@ -21,7 +21,6 @@ async function shareApp() {
 }
 
 export function You() {
-  const people = useApp((s) => s.settings.people)
   const favorites = useApp((s) => s.favorites)
   const cooked = useApp((s) => s.cooked)
   const code = useApp((s) => s.creatorCode)
@@ -54,7 +53,7 @@ export function You() {
           <Row icon={<VerifiedIcon size={26} />} onClick={() => openSheet('recipe-source')}>
             NYT Cooking · 4★ and up
           </Row>
-          <Row icon={<PeopleIcon size={30} />} detail={String(people)} onClick={() => openSheet('household')}>
+          <Row icon={<PeopleIcon size={30} />} onClick={() => openSheet('household')}>
             Household
           </Row>
           <Row icon={<SparklesIcon size={26} />} onClick={() => setTab('plan')}>

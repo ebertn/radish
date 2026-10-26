@@ -937,11 +937,22 @@ img {
 }
 .segmented button {
   position: relative;
-  font-size: 16px;
+  font-size: 14.5px;
   font-weight: 500;
   letter-spacing: -0.01em;
 }
 
+.chips .chip {
+  height: 37px;
+  font-size: 15px;
+  padding: 0 11px;
+}
+.chips .chip.selected {
+  padding: 0 9.5px;
+}
+.plan .screen-scroll {
+  padding-bottom: 230px;
+}
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -1233,11 +1244,6 @@ img {
   width: 21px;
   color: #5b5560;
   margin: 0 1px 16px 2px;
-}
-.used-btn {
-  font-size: 14px;
-  color: var(--soft);
-  padding: 6px 0 6px 8px;
 }
 .caption.pad {
   padding: 16px var(--pad);
