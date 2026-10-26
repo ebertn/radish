@@ -1,9 +1,16 @@
 import type { ReactNode } from 'react'
+import { Segmented } from '../components/Controls'
 import { ArrowRight, BookmarkIcon, ChatIcon, ChevronRight, HistoryIcon, PeopleIcon, PlaneIcon, SparklesIcon, TicketIcon, VerifiedIcon } from '../components/Icons'
 import { toast } from '../components/Toast'
 import { monthDay } from '../dates'
 import { openSheet, push, setTab } from '../nav'
-import { useApp, type RecipeRef } from '../state'
+import { setState, useApp, type RecipeRef, type Theme } from '../state'
+
+const THEMES: { value: Theme; label: string }[] = [
+  { value: 'halloween', label: 'Halloween' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+]
 
 const FEEDBACK = 'mailto:hello@tapcook.app?subject=TapCook%20feedback'
 
@@ -24,6 +31,7 @@ export function You() {
   const favorites = useApp((s) => s.favorites)
   const cooked = useApp((s) => s.cooked)
   const code = useApp((s) => s.creatorCode)
+  const theme = useApp((s) => s.theme)
 
   return (
     <section className="screen you">
@@ -46,6 +54,11 @@ export function You() {
           <button type="button" className="dark-btn" onClick={shareApp}>
             Send to a friend <ArrowRight size={20} />
           </button>
+        </section>
+
+        <section className="card theme-card">
+          <div className="label">Theme</div>
+          <Segmented options={THEMES} value={theme} onChange={(t) => setState({ theme: t })} />
         </section>
 
         <h2 className="list-title">Account</h2>

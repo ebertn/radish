@@ -13,7 +13,7 @@ import { Plan } from './screens/Plan'
 import { RecipeScreen } from './screens/Recipe'
 import { Sheets } from './screens/Sheets'
 import { You } from './screens/You'
-import { useApp } from './state'
+import { applyTheme, useApp } from './state'
 
 const WEEKS = weekStarts()
 
@@ -24,6 +24,9 @@ export function App() {
   const zip = useApp((s) => s.settings.zip)
   const [segment, setSegment] = useState<GrocerySegment>('list')
   const debouncedKey = useDebouncedSettingsKey()
+  const theme = useApp((s) => s.theme)
+
+  useLayoutEffect(() => applyTheme(theme), [theme])
 
   useEffect(ensureCatalog, [])
   useEffect(() => ensureStores(zip), [zip])

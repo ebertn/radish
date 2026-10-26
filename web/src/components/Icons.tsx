@@ -2,6 +2,11 @@ import type { SVGProps } from 'react'
 
 type P = SVGProps<SVGSVGElement> & { size?: number }
 
+// Theme colors from styles.css: knock-outs inside filled glyphs, and the gap stroke that separates
+// overlapping shapes from the card behind them.
+const CUTOUT = 'var(--cutout)'
+const GAP = 'var(--card)'
+
 function Svg({ size = 24, children, ...rest }: P) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>
@@ -15,7 +20,7 @@ export const HomeIcon = ({ filled, ...p }: P & { filled?: boolean }) => (
     {filled ? (
       <>
         <path d="M15 1.6 1.8 13.2h3.4V25h7.3v-7.4h5V25h7.3V13.2h3.4L23.6 9V3h-3.3v3.1Z" fill="currentColor" stroke="none" />
-        <rect x="12.6" y="17.4" width="4.8" height="7.6" fill="#fff" stroke="none" />
+        <rect x="12.6" y="17.4" width="4.8" height="7.6" style={{ fill: CUTOUT }} stroke="none" />
       </>
     ) : (
       <>
@@ -31,8 +36,8 @@ export const FridgeIcon = ({ filled, ...p }: P & { filled?: boolean }) => (
     {filled ? (
       <>
         <rect x="1.5" y="1.2" width="17" height="27.6" rx="3" fill="currentColor" stroke="none" />
-        <path d="M1.5 11.4h17" stroke="#fff" strokeWidth={1.6} />
-        <path d="M5.4 4.6v3.6M5.4 14.8v5" stroke="#fff" strokeWidth={2} />
+        <path d="M1.5 11.4h17" style={{ stroke: CUTOUT }} strokeWidth={1.6} />
+        <path d="M5.4 4.6v3.6M5.4 14.8v5" style={{ stroke: CUTOUT }} strokeWidth={2} />
       </>
     ) : (
       <>
@@ -48,7 +53,7 @@ export const CalendarIcon = ({ filled, ...p }: P & { filled?: boolean }) => (
     <rect x="2" y="2.5" width="26" height="23.5" rx="3.6" fill={filled ? 'currentColor' : 'none'} />
     <path d="M2 8.6h26" strokeWidth={filled ? 0 : 2.2} />
     {!filled && <rect x="2" y="2.5" width="26" height="6.4" rx="3" fill="currentColor" stroke="none" />}
-    <g fill={filled ? '#fff' : 'currentColor'} stroke="none">
+    <g style={{ fill: filled ? CUTOUT : 'currentColor' }} stroke="none">
       {[0, 1, 2, 3].map((c) => (
         <circle key={`a${c}`} cx={10.5 + c * 3.4} cy={13} r={1.05} />
       ))}
@@ -217,8 +222,8 @@ export const SearchIcon = (p: P) => (
 export const TruckIcon = (p: P) => (
   <Svg {...p} viewBox="0 0 28 24" strokeWidth={2}>
     <path d="M2 4.5h14v12.6H2ZM16 9h5.2l4 4.6v3.5H16" />
-    <circle cx="6.6" cy="18.4" r="2.4" fill="#fff" />
-    <circle cx="20.6" cy="18.4" r="2.4" fill="#fff" />
+    <circle cx="6.6" cy="18.4" r="2.4" style={{ fill: CUTOUT }} />
+    <circle cx="20.6" cy="18.4" r="2.4" style={{ fill: CUTOUT }} />
   </Svg>
 )
 
@@ -250,15 +255,15 @@ export const JarIcon = (p: P) => (
 export const ChatIcon = (p: P) => (
   <Svg {...p} viewBox="0 0 28 24">
     <path d="M3.6 2h11.6a2.4 2.4 0 0 1 2.4 2.4v6.4a2.4 2.4 0 0 1-2.4 2.4H8.2L4.4 16.6v-3.4h-.8A2.4 2.4 0 0 1 1.2 10.8V4.4A2.4 2.4 0 0 1 3.6 2Z" fill="#5cb85c" stroke="none" />
-    <path d="M11.4 6.6h12.2a2.6 2.6 0 0 1 2.6 2.6v7a2.6 2.6 0 0 1-2.6 2.6h-.8v3.6L19 18.8h-7.6a2.6 2.6 0 0 1-2.6-2.6v-7a2.6 2.6 0 0 1 2.6-2.6Z" fill="#4caa50" stroke="#f6f1f9" strokeWidth={1.4} />
+    <path d="M11.4 6.6h12.2a2.6 2.6 0 0 1 2.6 2.6v7a2.6 2.6 0 0 1-2.6 2.6h-.8v3.6L19 18.8h-7.6a2.6 2.6 0 0 1-2.6-2.6v-7a2.6 2.6 0 0 1 2.6-2.6Z" fill="#4caa50" style={{ stroke: GAP }} strokeWidth={1.4} />
     <path d="M13.8 11.2h7.6M13.8 14.4h5" stroke="#fff" strokeWidth={1.6} />
   </Svg>
 )
 
 export const PlaneIcon = (p: P) => (
   <Svg {...p}>
-    <path d="M21.6 2.4 2.4 10.2l7.4 3.2Zm0 0-11.8 11 3.2 7.4Z" fill="#c26b42" stroke="none" />
-    <path d="M9.8 13.4 21.6 2.4" stroke="#f6f1f9" strokeWidth={1.2} />
+    <path d="M21.6 2.4 2.4 10.2l7.4 3.2Zm0 0-11.8 11 3.2 7.4Z" style={{ fill: 'var(--link)' }} stroke="none" />
+    <path d="M9.8 13.4 21.6 2.4" style={{ stroke: GAP }} strokeWidth={1.2} />
   </Svg>
 )
 

@@ -1,7 +1,7 @@
-import { todayIso } from '../dates'
+import { useApp } from '../state'
 
-// Halloween dressing for October: spider web with a hanging spider over a full moon, bats, and
-// drifting embers. Drawn in SVG; the gradient behind it stays all year (see base.css).
+// The Halloween theme's backdrop: a lavender-to-peach gradient with a spider web and hanging spider
+// over a full moon, bats, and drifting embers. Light and dark themes draw nothing here.
 
 const ORIGIN = { x: 414, y: -16 }
 const SPOKES: [angle: number, length: number][] = [
@@ -76,59 +76,58 @@ function Bat({ x, y, scale = 1, className }: { x: number; y: number; scale?: num
 }
 
 export function Decor() {
-  const october = todayIso().slice(5, 7) === '10'
+  const halloween = useApp((s) => s.theme === 'halloween')
+  if (!halloween) return null
   return (
     <div className="decor" aria-hidden="true">
-      {october && (
-        <svg className="decor-svg" viewBox="0 0 402 874" preserveAspectRatio="xMaxYMin slice">
-          <defs>
-            <radialGradient id="moon" cx="42%" cy="40%" r="62%">
-              <stop offset="0" stopColor="#f9f0cf" />
-              <stop offset=".7" stopColor="#f1e3b2" />
-              <stop offset="1" stopColor="#e8d49c" />
-            </radialGradient>
-            <radialGradient id="moonGlow">
-              <stop offset=".55" stopColor="#f6e9bf" stopOpacity=".55" />
-              <stop offset="1" stopColor="#f6e9bf" stopOpacity="0" />
-            </radialGradient>
-            <radialGradient id="ember">
-              <stop offset="0" stopColor="#e9a067" stopOpacity=".45" />
-              <stop offset="1" stopColor="#e9a067" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <g fill="#b9b2c0">
-            {DUST.map((d, i) => (
-              <circle key={i} cx={d.x} cy={d.y} r={d.r} opacity={0.5} />
-            ))}
-          </g>
-          <circle cx="336" cy="70" r="40" fill="url(#moonGlow)" />
-          <circle cx="336" cy="70" r="31" fill="url(#moon)" />
-          <g fill="#e6d29b" opacity=".55">
-            <circle cx="345" cy="82" r="6" />
-            <circle cx="326" cy="60" r="4" />
-            <circle cx="350" cy="62" r="3" />
-            <circle cx="331" cy="84" r="2.6" />
-          </g>
-          <path d={WEB} stroke="#a7a1ad" strokeWidth=".75" fill="none" opacity=".95" />
-          <g className="spider">
-            <path d="M336 0V56" stroke="#8d8596" strokeWidth=".6" />
-            <g transform="translate(336 62)" stroke="#55495e" strokeWidth="1" fill="none" strokeLinecap="round">
-              <path d="M-2.5 -2-6-5.5-8-2.5M-2.8 0-7.4-1.6-9.4 1.4M-2.8 1.4-7 2.2-8.4 6M-2.2 2.6-5 5.6-5.6 8.6" />
-              <path d="M2.5 -2 6-5.5 8-2.5M2.8 0 7.4-1.6 9.4 1.4M2.8 1.4 7 2.2 8.4 6M2.2 2.6 5 5.6 5.6 8.6" />
-              <ellipse cx="0" cy="2.4" rx="3.6" ry="4.6" fill="#4f4458" stroke="none" />
-              <circle cx="0" cy="-3" r="2.4" fill="#4f4458" stroke="none" />
-            </g>
-          </g>
-          <Bat x={297} y={112} scale={1.15} className="bat bat-a" />
-          <Bat x={10} y={206} scale={0.9} className="bat bat-b" />
-          {EMBERS.map((e, i) => (
-            <g key={i} className="ember" style={{ animationDelay: `-${e.d}s` }}>
-              <circle cx={e.x} cy={e.y} r="5.5" fill="url(#ember)" />
-              <circle cx={e.x} cy={e.y} r="1.6" fill="#e59a5c" />
-            </g>
+      <svg className="decor-svg" viewBox="0 0 402 874" preserveAspectRatio="xMaxYMin slice">
+        <defs>
+          <radialGradient id="moon" cx="42%" cy="40%" r="62%">
+            <stop offset="0" stopColor="#f9f0cf" />
+            <stop offset=".7" stopColor="#f1e3b2" />
+            <stop offset="1" stopColor="#e8d49c" />
+          </radialGradient>
+          <radialGradient id="moonGlow">
+            <stop offset=".55" stopColor="#f6e9bf" stopOpacity=".55" />
+            <stop offset="1" stopColor="#f6e9bf" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="ember">
+            <stop offset="0" stopColor="#e9a067" stopOpacity=".45" />
+            <stop offset="1" stopColor="#e9a067" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <g fill="#b9b2c0">
+          {DUST.map((d, i) => (
+            <circle key={i} cx={d.x} cy={d.y} r={d.r} opacity={0.5} />
           ))}
-        </svg>
-      )}
+        </g>
+        <circle cx="336" cy="70" r="40" fill="url(#moonGlow)" />
+        <circle cx="336" cy="70" r="31" fill="url(#moon)" />
+        <g fill="#e6d29b" opacity=".55">
+          <circle cx="345" cy="82" r="6" />
+          <circle cx="326" cy="60" r="4" />
+          <circle cx="350" cy="62" r="3" />
+          <circle cx="331" cy="84" r="2.6" />
+        </g>
+        <path d={WEB} stroke="#a7a1ad" strokeWidth=".75" fill="none" opacity=".95" />
+        <g className="spider">
+          <path d="M336 0V56" stroke="#8d8596" strokeWidth=".6" />
+          <g transform="translate(336 62)" stroke="#55495e" strokeWidth="1" fill="none" strokeLinecap="round">
+            <path d="M-2.5 -2-6-5.5-8-2.5M-2.8 0-7.4-1.6-9.4 1.4M-2.8 1.4-7 2.2-8.4 6M-2.2 2.6-5 5.6-5.6 8.6" />
+            <path d="M2.5 -2 6-5.5 8-2.5M2.8 0 7.4-1.6 9.4 1.4M2.8 1.4 7 2.2 8.4 6M2.2 2.6 5 5.6 5.6 8.6" />
+            <ellipse cx="0" cy="2.4" rx="3.6" ry="4.6" fill="#4f4458" stroke="none" />
+            <circle cx="0" cy="-3" r="2.4" fill="#4f4458" stroke="none" />
+          </g>
+        </g>
+        <Bat x={297} y={112} scale={1.15} className="bat bat-a" />
+        <Bat x={10} y={206} scale={0.9} className="bat bat-b" />
+        {EMBERS.map((e, i) => (
+          <g key={i} className="ember" style={{ animationDelay: `-${e.d}s` }}>
+            <circle cx={e.x} cy={e.y} r="5.5" fill="url(#ember)" />
+            <circle cx={e.x} cy={e.y} r="1.6" fill="#e59a5c" />
+          </g>
+        ))}
+      </svg>
     </div>
   )
 }

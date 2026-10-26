@@ -50,8 +50,11 @@ export interface Thumbs {
   mine: 1 | -1 | 0
 }
 
+export type Theme = 'halloween' | 'light' | 'dark'
+
 export interface Persisted {
   settings: Settings
+  theme: Theme
   plans: Record<IsoDate, PlanRecord>
   removedDays: Record<IsoDate, Weekday[]> // nights dropped from one week with "Remove"
   excluded: Record<IsoDate, RecipeId[]> // recipes swapped out of a week
@@ -80,6 +83,7 @@ const KEY = 'tapcook:v1'
 export function emptyPersisted(): Persisted {
   return {
     settings: DEFAULT_SETTINGS,
+    theme: 'halloween',
     plans: {},
     removedDays: {},
     excluded: {},
@@ -151,6 +155,22 @@ export function useApp<T>(select: (s: State) => T): T {
 
 export function updateSettings(patch: Partial<Settings>) {
   setState((s) => ({ settings: { ...s.settings, ...patch } }))
+}
+
+const THEME_COLOR: Record<Theme, string> = { halloween: '#eae2f4', light: '#f2f2f7', dark: '#000000' }
+
+// Colors live in styles.css under html[data-theme]; the browser chrome follows via theme-color.
+export function applyTheme(theme: Theme) {
+  const root = document.documentElement
+  root.dataset.theme = theme
+  root.style.colorScheme = theme === 'dark' ? 'dark' : 'light'
+  let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (!meta) {
+    meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    document.head.append(meta)
+  }
+  meta.content = THEME_COLOR[theme]
 }
 
 export function toggleIn<T>(list: T[], value: T): T[] {
