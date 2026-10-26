@@ -15,9 +15,8 @@ export interface RawRecipe {
   jsonLd: NytRecipeJsonLd
 }
 
-// Not dinner: dropped when NYT files the recipe under one of these and not also as a main.
-const NON_DINNER_CATEGORY = /\b(?:dessert|desserts|drinks?|cocktails?|baking|breakfast|brunch|side dish|sides|condiments?|sauces?|appetizers?|snacks?|bread|cakes?|cookies|pies?|candy|beverages?|marinades?|dressings?|spice mix)\b/i
-const MAIN_CATEGORY = /\b(?:main course|dinner|main dish)\b/i
+// NYT tags sides "Dinner" too ("Sweet Potato Fries: Dinner, Side Dish"), so only "Main Course" marks a dinner.
+const MAIN_CATEGORY = /\b(?:main course|main dish)\b/i
 const NON_DINNER_TITLE = /\b(?:cakes?|cookies?|brownies?|blondies?|muffins?|scones?|cocktail|smoothie|lemonade|ice cream|sorbet|granola|pancakes?|waffles?|cupcakes?|pudding|cobbler|crumble|crisp|tart|jam|pickles?|chutney|vinaigrette|salsa|pesto|aioli|mayonnaise|spice rub|syrup|bread|rolls|biscuits|cheesecake|frosting|fudge|truffles)$/i
 const NON_DINNER_KEYWORDS = /\b(?:dessert|cocktail|baking)\b/i
 
@@ -27,7 +26,7 @@ export function skipReason(j: NytRecipeJsonLd, totalMinutes: number | null, imag
   const category = j.recipeCategory ?? ''
   const title = (j.name ?? '').trim()
   const isMain = MAIN_CATEGORY.test(category)
-  if (!isMain && NON_DINNER_CATEGORY.test(category)) return 'not dinner (category)'
+  if (!isMain) return 'not a main course'
   if (NON_DINNER_TITLE.test(title) || NON_DINNER_KEYWORDS.test(category)) return 'not dinner (title)'
   if (!isMain && NON_DINNER_KEYWORDS.test(j.keywords ?? '')) return 'not dinner (keywords)'
   if (totalMinutes === null) return 'no total time'
