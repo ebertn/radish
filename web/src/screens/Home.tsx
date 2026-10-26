@@ -1,11 +1,11 @@
 import type { IsoDate, PlannedDinner } from '../../../shared/domain'
 import { Logo } from '../components/Logo'
-import { DotsIcon, SwapIcon, ThumbDown, ThumbUp } from '../components/Icons'
+import { DotsIcon, SwapIcon, ThumbDown, ThumbUp, TimerIcon } from '../components/Icons'
 import { WeekChips } from '../components/WeekChips'
 import { WeekPager } from '../components/WeekPager'
 import { canPlan, planWeek, retryPlan } from '../data'
 import { DAY_NAMES, weekName } from '../dates'
-import { money } from '../format'
+import { minutes, money } from '../format'
 import { openSheet, push, setTab } from '../nav'
 import { useApp } from '../state'
 
@@ -109,6 +109,10 @@ function DinnerRow({ weekStart, dinner: d }: { weekStart: IsoDate; dinner: Plann
           <div className="dinner-title">{d.title}</div>
           <div className="dinner-meta">
             <span className="dinner-price">{money(d.costPerServing)}</span>
+            <span className="dinner-time">
+              <TimerIcon size={14} />
+              {minutes(d.totalMinutes)}
+            </span>
             <span className="thumb up">
               <ThumbUp size={15} />
               {thumbs?.up ?? 0}

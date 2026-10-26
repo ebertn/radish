@@ -479,7 +479,7 @@ export async function fixturePlan(req: PlanRequest): Promise<WeekPlan> {
     if (!recipeId) continue
     used.add(recipeId)
     const r = RECIPES.get(recipeId)!
-    dinners.push({ day, recipeId, title: r.title, image: r.image, cuisine: r.cuisine, costPerServing: Math.round(COST[recipeId]! * factor) })
+    dinners.push({ day, recipeId, title: r.title, image: r.image, cuisine: r.cuisine, totalMinutes: r.totalMinutes, costPerServing: Math.round(COST[recipeId]! * factor) })
   }
 
   const owned = new Set(req.owned)

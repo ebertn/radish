@@ -171,6 +171,7 @@ export interface PlannedDinner {
   title: string
   image: string
   cuisine: string
+  totalMinutes: number
   costPerServing: Cents // value of the ingredients one serving uses, at package prices (not whole jars)
 }
 
