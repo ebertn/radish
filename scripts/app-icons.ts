@@ -23,8 +23,8 @@ for (const { id } of APP_ICONS) {
   }
   execFileSync('magick', [`design/app-icons/${id}.png`, '-trim', '+repage', '-resize', '160x160', '-colorspace', 'Gray', '-negate', '-background', 'black', '-alpha', 'shape', '-strip', `${out}/mark.png`])
   const manifest = {
-    name: 'TapCook',
-    short_name: 'TapCook',
+    name: 'Radish',
+    short_name: 'Radish',
     start_url: '/',
     display: 'standalone',
     background_color: '#ffffff',

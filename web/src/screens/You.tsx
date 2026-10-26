@@ -13,10 +13,10 @@ const THEMES: { value: Theme; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ]
 
-const FEEDBACK = 'mailto:hello@tapcook.app?subject=TapCook%20feedback'
+const FEEDBACK = 'mailto:hello@tapcook.app?subject=Radish%20feedback'
 
 async function shareApp() {
-  const data = { title: 'TapCook', text: 'TapCook plans a week of NYT Cooking dinners priced at the grocery store near you.', url: location.origin }
+  const data = { title: 'Radish', text: 'Radish plans a week of NYT Cooking dinners priced at the grocery store near you.', url: location.origin }
   try {
     if (navigator.share) await navigator.share(data)
     else {
@@ -41,7 +41,7 @@ export function You() {
         <h1 className="large-title">Profile</h1>
         <section className="card promo feedback">
           <h2>
-            <ChatIcon size={30} /> Help shape TapCook
+            <ChatIcon size={30} /> Help shape Radish
           </h2>
           <p>We're brand new and reading every piece of feedback. Tell us anything — what's missing, what's broken, what you love.</p>
           <a className="dark-btn" href={FEEDBACK}>
@@ -50,7 +50,7 @@ export function You() {
         </section>
         <section className="card promo share">
           <h2>
-            <PlaneIcon size={24} /> Share TapCook
+            <PlaneIcon size={24} /> Share Radish
           </h2>
           <p>Know someone who orders in because nothing's planned?</p>
           <button type="button" className="dark-btn" onClick={shareApp}>
@@ -72,7 +72,7 @@ export function You() {
               </button>
             ))}
           </div>
-          <p className="icon-picker-note">Shown in the browser tab now. On your home screen, it applies the next time you add TapCook.</p>
+          <p className="icon-picker-note">Shown in the browser tab now. On your home screen, it applies the next time you add Radish.</p>
         </section>
 
         <h2 className="list-title">Account</h2>
@@ -106,7 +106,7 @@ export function You() {
             <RecipeLine key={`${c.recipeId}-${i}`} r={c} sub={`Cooked ${monthDay(c.date)}`} />
           ))}
         </ul>
-        <p className="footer-note">Your plans are saved to your TapCook account.</p>
+        <p className="footer-note">Your plans are saved to your Radish account.</p>
       </div>
     </section>
   )

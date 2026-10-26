@@ -25,7 +25,7 @@ export function useStore(): Store | null {
 
 export function listText(weekStart: IsoDate, list: ListLine[], storeName: string): string {
   const lines = list.map((l) => `• ${l.name} — ${l.packages}× ${l.packageLabel} (${money(l.price)})`)
-  return `TapCook grocery list · ${rangeLabel(weekStart)}${storeName ? ` · ${storeName}` : ''}\n${lines.join('\n')}`
+  return `Radish grocery list · ${rangeLabel(weekStart)}${storeName ? ` · ${storeName}` : ''}\n${lines.join('\n')}`
 }
 
 export function Grocery({

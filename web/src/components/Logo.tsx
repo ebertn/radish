@@ -4,9 +4,9 @@ import { useApp } from '../state'
 export function Logo() {
   const icon = useApp((s) => s.appIcon)
   return (
-    <div className="logo" role="img" aria-label="TapCook">
+    <div className="logo" role="img" aria-label="Radish">
       <span className="logo-mark" aria-hidden="true" style={{ ['--mark' as string]: `url(/icons/${icon}/mark.png)` }} />
-      <span className="logo-word">TapCook</span>
+      <span className="logo-word">Radish</span>
     </div>
   )
 }
