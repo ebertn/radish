@@ -1,0 +1,210 @@
+// The contract shared by the recipe pipeline, the planner, and the UI.
+// Every money value is integer cents. Every quantity is in the item's base unit.
+
+export type Cents = number
+export type ItemId = string // catalog key, e.g. "chicken-breast"
+export type RecipeId = string // NYT numeric id, e.g. "1017518"
+export type IsoDate = string // "2026-10-26"
+
+// ---------- Grocery catalog ----------
+
+export type BaseUnit = 'g' | 'ml' | 'count'
+
+export type Aisle =
+  | 'Produce'
+  | 'Meat & seafood'
+  | 'Dairy & eggs'
+  | 'Bakery'
+  | 'Frozen'
+  | 'Pantry'
+  | 'Oils, sauces & staples'
+  | 'Spices'
+
+export type Allergen = 'dairy' | 'eggs' | 'gluten' | 'peanuts' | 'treeNuts' | 'soy' | 'sesame' | 'shellfish' | 'fish'
+
+export type Avoidable =
+  | 'pork'
+  | 'beef'
+  | 'mushrooms'
+  | 'seafood'
+  | 'olives'
+  | 'spicy'
+  | 'tofu'
+  | 'eggplant'
+  | 'coconut'
+  | 'cilantro'
+  | 'fetaGoat'
+
+// Lowest diet an item is compatible with. 'meat' excludes it from pescatarian and below.
+export type DietLevel = 'meat' | 'fish' | 'vegetarian' | 'vegan'
+
+// How a leftover of this item keeps once the package is opened.
+export type Keeping = 'fridge' | 'freezer' | 'shelf'
+
+export interface CatalogItem {
+  id: ItemId
+  name: string // display name on the grocery list: "Cherry tomatoes"
+  aisle: Aisle
+  unit: BaseUnit
+  // What one purchasable package holds, and how it reads on the list ("1× 5 oz").
+  packageSize: number // in `unit`
+  packageLabel: string // "5 oz", "1 count", "2 lb"
+  basePrice: Cents // national-average shelf price for one package
+  diet: DietLevel
+  allergens: Allergen[]
+  avoid: Avoidable[]
+  keeping: Keeping
+  shelfLifeDays: number // after opening
+  staple: boolean // lives in Kitchen's pantry list; bought once, lasts many weeks
+  imageName: string // TheMealDB ingredient image name: themealdb.com/images/ingredients/<imageName>.png
+  searchTerm: string // query sent to a live price API (Kroger product search)
+}
+
+// ---------- Recipes ----------
+
+export type Equipment = 'oven' | 'slowCooker' | 'airFryer'
+export type EatingStyle = 'paleo' | 'keto' | 'highProtein' | 'lowerCarb' | 'mediterranean'
+export type Level = 'Easy' | 'Moderate' | 'Involved'
+
+export interface RecipeIngredient {
+  raw: string // NYT line, kept for fidelity
+  display: { amount: string; name: string } // "¼ cup plus 2 tbsp", "Quinoa" (per 1 serving)
+  itemId: ItemId | null // null = unmatched; costed at 0, still shown
+  qtyPerServing: number // in the item's base unit; 0 when "to taste"
+}
+
+export interface Step {
+  verb: string // bolded lead word: "Rinse"
+  text: string // remainder of the sentence
+  timer: { minMinutes: number; maxMinutes: number } | null // "5-6 m" chip
+}
+
+export interface Phase {
+  title: string // "Prep & quinoa"
+  minutes: number
+  steps: Step[]
+}
+
+export interface Recipe {
+  id: RecipeId
+  url: string
+  title: string
+  image: string // hero image URL (square crop preferred)
+  rating: number // NYT star average, always >= 4 in the corpus
+  ratingCount: number
+  totalMinutes: number
+  cuisine: string // "Middle Eastern"; "" when NYT gives none
+  servings: number // NYT yield; ingredient quantities are already divided by it
+  ingredients: RecipeIngredient[]
+  phases: Phase[]
+  equipment: Equipment[] // beyond the stove
+  diet: DietLevel // derived: the most restrictive diet every matched item allows
+  allergens: Allergen[] // union over items
+  avoid: Avoidable[] // union over items
+  styles: EatingStyle[]
+  difficulty: Level
+  cleanup: Level
+  kidFriendly: boolean
+}
+
+// ---------- Stores and prices ----------
+
+export type PriceSource = 'live' | 'estimate'
+
+export interface Store {
+  id: string // "osm:way/123" or "kroger:70300022"
+  name: string // "Whole Foods Market"
+  chain: string // normalized chain key, e.g. "whole-foods"; "" for independents
+  address: string
+  distanceKm: number
+  priceSource: PriceSource
+  logo: string | null // URL or null
+}
+
+export interface PriceQuote {
+  itemId: ItemId
+  price: Cents // one package at this store
+  source: PriceSource
+}
+
+// ---------- User settings (the Plan tab) ----------
+
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6 // 0 = Monday
+export type DinnerTime = 30 | 45 | 60 | 'any'
+export type Diet = 'anything' | 'pescatarian' | 'vegetarian' | 'vegan'
+
+export interface Settings {
+  people: number
+  kidFriendly: boolean
+  nights: Weekday[]
+  maxMinutes: DinnerTime
+  shoppingDay: Weekday | 'auto'
+  budget: Cents
+  cheapestWeek: boolean
+  diet: Diet
+  meatlessNights: number
+  equipment: Equipment[]
+  styles: EatingStyle[]
+  allergies: Allergen[]
+  wontEat: Avoidable[]
+  customAvoid: string[] // free text from "Leave out something else", matched against ingredient names
+  zip: string
+  storeId: string | null
+}
+
+// ---------- A planned week ----------
+
+export interface PlannedDinner {
+  day: Weekday
+  recipeId: RecipeId
+  title: string
+  image: string
+  cuisine: string
+  costPerServing: Cents // marginal share of the week's bill
+}
+
+export interface ListLine {
+  itemId: ItemId
+  name: string
+  aisle: Aisle
+  packages: number
+  packageLabel: string
+  price: Cents // packages × unit price
+  source: PriceSource
+  usedBy: RecipeId[]
+}
+
+export interface Leftover {
+  itemId: ItemId
+  name: string
+  fraction: number // of one package, 0..1
+  keeping: Keeping
+  useBy: IsoDate
+}
+
+export interface WeekPlan {
+  weekStart: IsoDate // Monday
+  storeId: string
+  dinners: PlannedDinner[]
+  list: ListLine[] // to buy, pantry items the user owns removed
+  total: Cents
+  leftovers: Leftover[] // "Storing it" tab
+  reuse: { itemId: ItemId; recipeIds: RecipeId[] }[] // items shared by 2+ dinners
+}
+
+// ---------- API ----------
+
+export interface PlanRequest {
+  settings: Settings
+  weekStart: IsoDate
+  owned: ItemId[] // staples ticked off in Kitchen
+  keep?: { day: Weekday; recipeId: RecipeId }[] // dinners to hold fixed (swap keeps the rest)
+  exclude?: RecipeId[] // never pick these (swap excludes the one being replaced)
+}
+
+export interface Api {
+  'GET /api/stores?zip=': Store[]
+  'GET /api/catalog': CatalogItem[]
+  'GET /api/recipes/:id': Recipe
+  'POST /api/plan': WeekPlan // body: PlanRequest
+}
