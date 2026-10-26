@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { IsoDate, PlanRequest, Recipe, RecipeId, Settings, Weekday } from '../../shared/domain'
 import { getCatalog, getRecipe, getStores, postPlan } from './api'
-import { todayIso } from './dates'
+import { daysBetween, todayIso } from './dates'
 import { getState, setState, toggleIn, useApp, type PlanRecord, type State } from './state'
 
 // ---------- Catalog, stores, recipes ----------
@@ -70,6 +70,13 @@ export function canPlan(s: State): boolean {
   return /^\d{5}$/.test(s.settings.zip) && s.settings.storeId !== null
 }
 
+// Dinners already planned within two weeks either side, so neighboring weeks don't repeat each other.
+function nearbyDinners(plans: State['plans'], weekStart: IsoDate): RecipeId[] {
+  return Object.entries(plans)
+    .filter(([w]) => w !== weekStart && Math.abs(daysBetween(w, weekStart)) <= 14)
+    .flatMap(([, rec]) => rec?.plan.dinners.map((d) => d.recipeId) ?? [])
+}
+
 export async function planWeek(weekStart: IsoDate, mode: PlanMode): Promise<void> {
   const s = getState()
   if (!canPlan(s)) return
@@ -104,7 +111,7 @@ export async function planWeek(weekStart: IsoDate, mode: PlanMode): Promise<void
     weekStart,
     owned: s.owned,
     keep,
-    exclude: excluded,
+    exclude: [...new Set([...excluded, ...nearbyDinners(s.plans, weekStart)])],
   }
   try {
     const plan = await postPlan(body)
