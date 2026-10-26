@@ -157,8 +157,14 @@ export function planWeek(input: PlanInput): WeekPlan {
       const i = indexOf(ing.itemId)
       qty.set(i, (qty.get(i) ?? 0) + ing.qtyPerServing * people)
     }
+    // The main ingredient: the largest meat or fish, else the costliest fresh item (lentils in a dal).
+    // Without the fallback, the reuse bonus fills a week with three lentil dinners.
     let protein = -1
     for (const [i, q] of qty) if (items[i]!.aisle === 'Meat & seafood' && (protein < 0 || q > qty.get(protein)!)) protein = i
+    if (protein < 0) {
+      const value = (i: number) => (qty.get(i)! / items[i]!.packageSize) * items[i]!.basePrice
+      for (const i of qty.keys()) if (!items[i]!.staple && (protein < 0 || value(i) > value(protein))) protein = i
+    }
     const c = r.cuisine.trim().toLowerCase()
     if (c && !cuisineIndex.has(c)) cuisineIndex.set(c, cuisineIndex.size)
     if (!jitter.has(r.id)) jitter.set(r.id, rng() * JITTER)
