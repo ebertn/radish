@@ -89,6 +89,11 @@ const DIET_OK: Record<Settings['diet'], Recipe['diet'][]> = {
 
 export const isMeatless = (r: Recipe) => r.diet === 'vegetarian' || r.diet === 'vegan'
 
+// Only recipes NYT published within this many years of the week being planned. Measured per week, so a
+// recipe ages out on its own without a re-crawl.
+export const MAX_RECIPE_AGE_YEARS = 5
+const publishedSince = (weekStart: string) => `${Number(weekStart.slice(0, 4)) - MAX_RECIPE_AGE_YEARS}${weekStart.slice(4)}`
+
 export function passesFilters(r: Recipe, s: Settings): boolean {
   if (s.maxMinutes !== 'any' && r.totalMinutes > s.maxMinutes) return false
   if (!r.equipment.every((e) => s.equipment.includes(e))) return false
@@ -204,7 +209,8 @@ export function planWeek(input: PlanInput): WeekPlan {
   }
 
   // Shuffle with the seed before preparing so jitter and tie order both depend on the week.
-  const pool = recipes.filter((r) => !exclude.has(r.id) && !keptIds.has(r.id) && passesFilters(r, settings))
+  const since = publishedSince(weekStart)
+  const pool = recipes.filter((r) => r.published >= since && !exclude.has(r.id) && !keptIds.has(r.id) && passesFilters(r, settings))
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1))
     ;[pool[i], pool[j]] = [pool[j]!, pool[i]!]

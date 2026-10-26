@@ -98,6 +98,7 @@ export interface Recipe {
   image: string // hero image URL (square crop preferred)
   rating: number // NYT star average, always >= 4 in the corpus
   ratingCount: number
+  published: IsoDate // NYT datePublished: when the recipe first ran
   totalMinutes: number
   cuisine: string // "Middle Eastern"; "" when NYT gives none
   servings: number // NYT yield; ingredient quantities are already divided by it

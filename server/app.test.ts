@@ -30,6 +30,7 @@ const recipe = (id: string): Recipe => ({
   image: '',
   rating: 4.5,
   ratingCount: 100,
+  published: '2025-06-01',
   totalMinutes: 30,
   cuisine: 'Italian',
   servings: 4,

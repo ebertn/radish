@@ -405,6 +405,7 @@ function toRecipe(seed: RecipeSeed): Recipe {
     image: IMAGE,
     rating: seed.rating,
     ratingCount: seed.ratingCount,
+    published: '2025-06-01',
     totalMinutes: seed.minutes,
     cuisine: seed.cuisine,
     servings: 4,

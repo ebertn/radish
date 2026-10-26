@@ -17,6 +17,7 @@ export interface NytRecipeJsonLd {
   aggregateRating?: { ratingValue?: number | string; ratingCount?: number | string }
   recipeYield?: string | number | (string | number)[]
   totalTime?: string
+  datePublished?: string // ISO timestamp
   recipeCuisine?: string
   recipeCategory?: string
   keywords?: string

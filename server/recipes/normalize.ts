@@ -141,6 +141,7 @@ export function normalizeRecipe(r: RawRecipe, matcher: Matcher): { recipe: Recip
     image,
     rating: Number(j.aggregateRating?.ratingValue),
     ratingCount: Number(j.aggregateRating?.ratingCount ?? 0),
+    published: (j.datePublished ?? '').slice(0, 10),
     totalMinutes: totalMinutes!,
     cuisine,
     servings,

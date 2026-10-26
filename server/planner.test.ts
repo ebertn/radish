@@ -29,6 +29,7 @@ const recipe = (id: string, uses: Record<ItemId, number>, over: Partial<Recipe> 
   image: '',
   rating: 4.5,
   ratingCount: 1000,
+  published: '2025-06-01',
   totalMinutes: 30,
   cuisine: '',
   servings: 4,
@@ -204,6 +205,14 @@ describe('planWeek', () => {
     const changed = second.dinners.filter((d, i) => d.recipeId !== first.dinners[i]!.recipeId)
     expect(changed.map((d) => d.day)).toEqual([swapped.day])
     expect(new Set(second.dinners.map((d) => d.recipeId)).size).toBe(5)
+  })
+
+  it('only plans recipes NYT published within five years of the week', () => {
+    const items = [item('a'), item('b')]
+    // The week starts 2026-10-26, so the cutoff is 2021-10-26.
+    const recent = recipe('recent', { a: 100 }, { published: '2021-10-26', rating: 4 })
+    const old = recipe('old', { b: 100 }, { published: '2021-10-25', rating: 5, ratingCount: 5000 })
+    expect(ids(run(items, [recent, old], { settings: settings({ nights: [0] }) }))).toEqual(['recent'])
   })
 
   it('is deterministic per week and varies across weeks', () => {
