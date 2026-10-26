@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Segmented } from '../components/Controls'
-import { ArrowRight, BookmarkIcon, ChatIcon, ChevronRight, HistoryIcon, PeopleIcon, PlaneIcon, ShareIcon, SparklesIcon, TicketIcon, VerifiedIcon } from '../components/Icons'
+import { ArrowRight, BookmarkIcon, ChatIcon, ChevronRight, HistoryIcon, PeopleIcon, PlaneIcon, SparklesIcon, TicketIcon, VerifiedIcon } from '../components/Icons'
 import { toast } from '../components/Toast'
 import { monthDay } from '../dates'
 import { openSheet, push, setTab } from '../nav'
@@ -74,9 +74,6 @@ export function You() {
           </Row>
           <Row icon={<TicketIcon size={30} />} detail={code || undefined} onClick={() => openSheet('creator-code')}>
             Creator code
-          </Row>
-          <Row icon={<ShareIcon size={26} />} onClick={() => openSheet('device-link')}>
-            Use on another device
           </Row>
         </ul>
 

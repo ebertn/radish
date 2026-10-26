@@ -7,7 +7,7 @@
 // moved on meanwhile (409) the server copy wins. Pulls adopt every doc whose version moved.
 import { docsOf, parseDocKey } from '../../shared/sync'
 import { USE_FIXTURES } from './api'
-import { DEFAULT_SETTINGS, emptyPersisted, getPersisted, setState, subscribe, type State } from './state'
+import { DEFAULT_SETTINGS, getPersisted, setState, subscribe, type State } from './state'
 
 const TOKEN_KEY = 'tapcook:token'
 const BASELINE_KEY = 'tapcook:synced'
@@ -32,18 +32,11 @@ const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('
 
 const token = () => localStorage.getItem(TOKEN_KEY)
 
-/** Private link that signs another browser into this account. */
-export function deviceLink(): string | null {
-  const t = token()
-  return t ? `${location.origin}/?account=${encodeURIComponent(t)}` : null
-}
-
 export function startSync() {
   if (USE_FIXTURES) {
     setState({ synced: true })
     return
   }
-  adoptLinkedAccount()
   subscribe(() => {
     saveBaseline() // written with every state save, so the stored state and baseline come from the same tab
     schedulePush()
@@ -56,26 +49,11 @@ export function startSync() {
   void boot()
 }
 
-// Opening `/?account=<token>` switches this browser to that account, replacing its local data.
-function adoptLinkedAccount() {
-  const params = new URLSearchParams(location.search)
-  const linked = params.get('account')
-  if (!linked) return
-  params.delete('account')
-  const query = params.toString()
-  history.replaceState(history.state, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`)
-  if (linked === token()) return
-  localStorage.setItem(TOKEN_KEY, linked)
-  baseline = {}
-  saveBaseline()
-  setState(emptyPersisted())
-}
-
 async function boot() {
   for (let delay = 1000; ; delay = Math.min(delay * 2, 30_000)) {
     try {
       await exclusive(async () => {
-        if (!token()) await withLock('tapcook:account', createAccount)
+        if (!token()) await withLock('tapcook:account', joinHousehold)
         await pull()
       })
       break
@@ -89,16 +67,14 @@ async function boot() {
   schedulePush(0)
 }
 
-// First run in this browser: the account starts with whatever is already here.
-async function createAccount() {
-  if (token()) return // another tab made it while we waited for the lock
-  const docs = docsOf(getPersisted())
-  const res = await call('POST', '/api/account', JSON.stringify({ docs }))
-  if (!res.ok) throw new Error(`Could not create account: ${res.status}`)
+// First run in this browser: join the household account. The empty baseline makes the pull that follows
+// adopt every doc the server has (server wins), and the push after it uploads only docs the server lacks.
+async function joinHousehold() {
+  if (token()) return // another tab joined while we waited for the lock
+  const res = await call('POST', '/api/account', '{}')
+  if (!res.ok) throw new Error(`Could not join the household account: ${res.status}`)
   localStorage.setItem(TOKEN_KEY, ((await res.json()) as { token: string }).token)
-  // The server now holds exactly what was sent, at version 1. Edits made while this request was in
-  // flight (say, the nearest store getting picked) then differ from the baseline and get pushed.
-  baseline = Object.fromEntries(Object.entries(docs).map(([key, value]) => [key, { v: 1, h: hash(JSON.stringify(value)) }]))
+  baseline = {}
   saveBaseline()
 }
 
@@ -123,7 +99,7 @@ function sync(pullFirst: boolean) {
       await push()
     } catch (err) {
       if (err instanceof Unauthorized) {
-        // The account is gone (e.g. the server's database was reset): start a new one from local data.
+        // Not the household token (an old per-browser account, or a reset database): join the household.
         forgetAccount()
         running = false
         setState({ synced: false })

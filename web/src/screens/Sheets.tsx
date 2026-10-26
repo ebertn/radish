@@ -9,7 +9,6 @@ import { DAY_NAMES, monthDay, todayIso } from '../dates'
 import { money } from '../format'
 import { back, push, useNav } from '../nav'
 import { setState, updateSettings, useApp } from '../state'
-import { deviceLink } from '../sync'
 import { listText, useStore } from './Grocery'
 import { removeDinner, swapDinner } from './Home'
 import { storeLabel } from './Plan'
@@ -43,7 +42,6 @@ export function Sheets() {
       <DeliverySheet />
       <HouseholdSheet />
       <CreatorCodeSheet />
-      <DeviceLinkSheet />
       <InfoSheets />
     </>
   )
@@ -354,51 +352,6 @@ function CreatorCodeSheet() {
           Save
         </button>
       </form>
-    </Sheet>
-  )
-}
-
-function DeviceLinkSheet() {
-  const synced = useApp((s) => s.synced)
-  const link = synced ? deviceLink() : null
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link!)
-      toast('Link copied')
-    } catch {
-      toast('Couldn’t copy the link')
-    }
-  }
-  const share = async () => {
-    try {
-      if (navigator.share) await navigator.share({ title: 'TapCook sign-in link', url: link! })
-      else await copy()
-    } catch {
-      // Share sheet dismissed.
-    }
-  }
-  return (
-    <Sheet id="device-link" title="Use on another device">
-      <p className="sheet-text">
-        Open this private link on another phone or browser to sign it into your TapCook account. It’ll show the same dinners, grocery list and settings, and changes on
-        either one show up on both. Anyone with the link can see and change your plans, so only send it to yourself or someone you cook with.
-      </p>
-      <div className="menu-list">
-        {link ? (
-          <>
-            <button type="button" onClick={copy}>
-              Copy link
-            </button>
-            <button type="button" onClick={share}>
-              Share…
-            </button>
-          </>
-        ) : (
-          <button type="button" disabled>
-            Connecting to your account…
-          </button>
-        )}
-      </div>
     </Sheet>
   )
 }

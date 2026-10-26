@@ -110,7 +110,6 @@ export function parsePlanRequest(v: unknown): PlanRequest {
 }
 
 const MAX_DOC_BYTES = 512 * 1024
-const MAX_DOCS = 5000
 
 function docKey(v: unknown): string {
   const key = str(v, 'key')
@@ -121,15 +120,6 @@ function docValue(v: unknown, key: string): unknown {
   if (v === undefined) return fail(`${key}: value is required`)
   if (Buffer.byteLength(JSON.stringify(v)) > MAX_DOC_BYTES) fail(`${key}: value is over ${MAX_DOC_BYTES / 1024} KB`)
   return v
-}
-
-export function parseAccountRequest(v: unknown): Record<string, unknown> {
-  if (!isObj(v)) return fail('body must be a JSON object')
-  if (v.docs === undefined) return {}
-  if (!isObj(v.docs)) return fail('docs must be an object')
-  const entries = Object.entries(v.docs)
-  if (entries.length > MAX_DOCS) fail(`at most ${MAX_DOCS} docs`)
-  return Object.fromEntries(entries.map(([k, value]) => [docKey(k), docValue(value, k)]))
 }
 
 export function parsePutDoc(key: string, v: unknown): { key: string; value: unknown; baseVersion: number } {
@@ -188,7 +178,8 @@ export function createApp(deps: Deps): Hono {
     return c.json(planWeek({ request, recipes, catalog, prices, storeId: store.id }))
   })
 
-  // Accounts: a bearer token stands in for sign-in. The client keeps it and syncs its state docs.
+  // One household account shared by every browser that can reach the app; its bearer token stands in for
+  // sign-in. The client keeps the token and syncs its state docs.
   const accountOf = (c: Context): string | null => {
     const m = /^Bearer (\S+)$/.exec(c.req.header('authorization') ?? '')
     return m ? deps.accounts.accountFor(m[1]!) : null
@@ -196,10 +187,7 @@ export function createApp(deps: Deps): Hono {
   const unauthorized = (c: Context) => c.json({ error: 'Missing or unknown account token' }, 401)
   const tooLarge = (c: Context) => c.json({ error: 'Request body is too large' }, 413)
 
-  app.post('/api/account', bodyLimit({ maxSize: 32 * 1024 * 1024, onError: tooLarge }), async (c) => {
-    const docs = parseAccountRequest(await c.req.json().catch(() => fail('body must be JSON')))
-    return c.json({ token: deps.accounts.create(docs) })
-  })
+  app.post('/api/account', (c) => c.json({ token: deps.accounts.household() }))
 
   app.get('/api/state', (c) => {
     const account = accountOf(c)

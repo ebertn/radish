@@ -12,9 +12,12 @@ export interface Doc {
 export type PutResult = { ok: true; version: number } | { ok: false; doc: Doc }
 
 export interface Accounts {
-  /** Creates an account seeded with `docs` (each at version 1) and returns its token. Only the token's hash is stored. */
-  create(docs: Record<string, unknown>): string
-  /** The account a bearer token belongs to, or null. */
+  /**
+   * The household account every browser shares, created on first use. Its token is handed to anyone who
+   * can reach the app, so it's stored as-is; reaching the app is the access check until there's sign-in.
+   */
+  household(): string
+  /** The household account if `token` is its token, else null. Other accounts are dormant. */
   accountFor(token: string): string | null
   docs(accountId: string): Record<string, Doc>
   /** Writes `value` if the stored version is `baseVersion` (0: the doc must not exist yet); otherwise returns the stored doc. */
@@ -37,21 +40,22 @@ export function openAccounts(path: string): Accounts {
         account_id TEXT, key TEXT, value TEXT NOT NULL, version INTEGER NOT NULL, updated_at INTEGER,
         PRIMARY KEY (account_id, key)
       );
+      CREATE TABLE IF NOT EXISTS household (id INTEGER PRIMARY KEY CHECK (id = 1), account_id TEXT NOT NULL, token TEXT NOT NULL);
     `)
     return db
   }
 
   return {
-    create(docs) {
+    household() {
       const d = open()
+      const row = d.prepare('SELECT token FROM household WHERE id = 1').get() as { token: string } | undefined
+      if (row) return row.token
       const id = randomUUID()
       const token = randomBytes(32).toString('base64url')
-      const now = Date.now()
-      const insert = d.prepare('INSERT INTO docs (account_id, key, value, version, updated_at) VALUES (?, ?, ?, 1, ?)')
       d.exec('BEGIN')
       try {
-        d.prepare('INSERT INTO accounts (id, token_hash, created_at) VALUES (?, ?, ?)').run(id, sha256(token), now)
-        for (const [key, value] of Object.entries(docs)) insert.run(id, key, JSON.stringify(value), now)
+        d.prepare('INSERT INTO accounts (id, token_hash, created_at) VALUES (?, ?, ?)').run(id, sha256(token), Date.now())
+        d.prepare('INSERT INTO household (id, account_id, token) VALUES (1, ?, ?)').run(id, token)
         d.exec('COMMIT')
       } catch (err) {
         d.exec('ROLLBACK')
@@ -61,7 +65,9 @@ export function openAccounts(path: string): Accounts {
     },
 
     accountFor(token) {
-      const row = open().prepare('SELECT id FROM accounts WHERE token_hash = ?').get(sha256(token)) as { id: string } | undefined
+      const row = open()
+        .prepare('SELECT a.id FROM accounts a JOIN household h ON h.account_id = a.id WHERE a.token_hash = ?')
+        .get(sha256(token)) as { id: string } | undefined
       return row?.id ?? null
     },
 
