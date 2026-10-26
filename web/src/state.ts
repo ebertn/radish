@@ -74,6 +74,7 @@ export interface Transient {
   recipes: Record<RecipeId, Recipe>
   planning: Record<IsoDate, boolean>
   planErrors: Record<IsoDate, string>
+  synced: boolean // account state has been loaded from the server at least once (see sync.ts)
 }
 
 export interface State extends Persisted, Transient {}
@@ -110,15 +111,19 @@ function load(): Persisted {
   }
 }
 
-let state: State = { ...load(), catalog: null, stores: {}, recipes: {}, planning: {}, planErrors: {} }
+let state: State = { ...load(), catalog: null, stores: {}, recipes: {}, planning: {}, planErrors: {}, synced: false }
 const listeners = new Set<() => void>()
 let saveQueued = false
 
+export function getPersisted(): Persisted {
+  const { catalog: _c, stores: _s, recipes: _r, planning: _p, planErrors: _e, synced: _y, ...persisted } = state
+  return persisted
+}
+
 function save() {
   saveQueued = false
-  const { catalog: _c, stores: _s, recipes: _r, planning: _p, planErrors: _e, ...persisted } = state
   try {
-    localStorage.setItem(KEY, JSON.stringify(persisted))
+    localStorage.setItem(KEY, JSON.stringify(getPersisted()))
   } catch {
     // Storage full or disabled: the session still works, it just won't survive a reload.
   }
@@ -144,7 +149,7 @@ export function seedIfFresh(seed: Partial<Persisted>) {
   setState(seed)
 }
 
-function subscribe(l: () => void) {
+export function subscribe(l: () => void) {
   listeners.add(l)
   return () => listeners.delete(l)
 }

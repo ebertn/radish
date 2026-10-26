@@ -66,8 +66,9 @@ export type PlanMode =
 
 const sequence: Record<IsoDate, number> = {}
 
+// Waits for the account's state, so a tab never plans a week the server already has.
 export function canPlan(s: State): boolean {
-  return /^\d{5}$/.test(s.settings.zip) && s.settings.storeId !== null
+  return s.synced && /^\d{5}$/.test(s.settings.zip) && s.settings.storeId !== null
 }
 
 // Dinners already planned within two weeks either side, so neighboring weeks don't repeat each other.
@@ -116,6 +117,11 @@ export async function planWeek(weekStart: IsoDate, mode: PlanMode): Promise<void
   try {
     const plan = await postPlan(body)
     if (sequence[weekStart] !== seq) return
+    // Another tab or device planned this week first and sync already brought its plan in: keep that one.
+    if (mode.kind === 'full' && !current && getState().plans[weekStart]) {
+      setState((st) => ({ planning: { ...st.planning, [weekStart]: false } }))
+      return
+    }
     const record: PlanRecord = { plan, settingsKey: settingsKey(s.settings), ownedKey: ownedKey(s.owned) }
     setState((st) => {
       const planErrors = { ...st.planErrors }

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Segmented } from '../components/Controls'
-import { ArrowRight, BookmarkIcon, ChatIcon, ChevronRight, HistoryIcon, PeopleIcon, PlaneIcon, SparklesIcon, TicketIcon, VerifiedIcon } from '../components/Icons'
+import { ArrowRight, BookmarkIcon, ChatIcon, ChevronRight, HistoryIcon, PeopleIcon, PlaneIcon, ShareIcon, SparklesIcon, TicketIcon, VerifiedIcon } from '../components/Icons'
 import { toast } from '../components/Toast'
 import { monthDay } from '../dates'
 import { openSheet, push, setTab } from '../nav'
@@ -75,6 +75,9 @@ export function You() {
           <Row icon={<TicketIcon size={30} />} detail={code || undefined} onClick={() => openSheet('creator-code')}>
             Creator code
           </Row>
+          <Row icon={<ShareIcon size={26} />} onClick={() => openSheet('device-link')}>
+            Use on another device
+          </Row>
         </ul>
 
         <h2 className="list-title">Your dinners</h2>
@@ -92,7 +95,7 @@ export function You() {
             <RecipeLine key={`${c.recipeId}-${i}`} r={c} sub={`Cooked ${monthDay(c.date)}`} />
           ))}
         </ul>
-        <p className="footer-note">Everything stays on this phone.</p>
+        <p className="footer-note">Your plans are saved to your TapCook account.</p>
       </div>
     </section>
   )

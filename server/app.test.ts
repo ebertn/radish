@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogItem, PlanRequest, Recipe, WeekPlan } from '../shared/domain.ts'
+import { openAccounts } from './accounts.ts'
 import { createApp } from './app.ts'
 import { quotePrices } from './prices.ts'
 import type { StoreRecord } from './stores.ts'
@@ -63,6 +64,7 @@ const app = createApp({
   recipe: async (id) => recipes.find((r) => r.id === id),
   findStores: async (zip) => (zip === '90024' ? [{ ...store }] : []),
   quotePrices,
+  accounts: openAccounts(':memory:'),
 })
 
 const body = (over: Partial<PlanRequest['settings']> = {}): PlanRequest => ({
