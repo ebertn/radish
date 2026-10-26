@@ -205,10 +205,9 @@ export const UpDownIcon = (p: P) => (
   </Svg>
 )
 
-export const LockIcon = (p: P) => (
+export const ShuffleIcon = (p: P) => (
   <Svg {...p} strokeWidth={2.2}>
-    <rect x="4.5" y="10.4" width="15" height="11" rx="2" fill="currentColor" />
-    <path d="M8 10.4V7.4a4 4 0 0 1 8 0v3" />
+    <path d="M16 3.5h4.5V8M3.5 20.5 20.5 3.5M20.5 16v4.5H16M14.5 14.5l6 6M3.5 3.5l5 5" />
   </Svg>
 )
 

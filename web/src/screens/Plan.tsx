@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Allergen, Avoidable, Diet, DinnerTime, EatingStyle, Equipment, IsoDate, Weekday } from '../../../shared/domain'
 import { Chip, Segmented, Slider, Stepper, Toggle } from '../components/Controls'
-import { LockIcon, SearchIcon, UpDownIcon } from '../components/Icons'
+import { SearchIcon, ShuffleIcon, UpDownIcon } from '../components/Icons'
 import { WeekChips } from '../components/WeekChips'
 import { WeekPager } from '../components/WeekPager'
 import { ensureStores } from '../data'
@@ -126,7 +126,7 @@ function PlanBody({ weekStart }: { weekStart: IsoDate }) {
         </div>
         <div className="week-count">{record ? `${plural(dinners, 'dinner')} planned` : 'Planning…'}</div>
         <button type="button" className="outline-btn" disabled={!record} onClick={() => openSheet('new-week', { weekStart })}>
-          <LockIcon size={18} /> Want a completely new week?
+          <ShuffleIcon size={18} /> Want a completely new week?
         </button>
       </section>
 
