@@ -166,7 +166,7 @@ export interface PlannedDinner {
   title: string
   image: string
   cuisine: string
-  costPerServing: Cents // marginal share of the week's bill
+  costPerServing: Cents // value of the ingredients one serving uses, at package prices (not whole jars)
 }
 
 export interface ListLine {

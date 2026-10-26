@@ -34,6 +34,11 @@ const CENTS_PER_STAR = 1500 // 0.1 adjusted star on one dinner is worth $1.50 of
 const JITTER = 200 // per-recipe seeded noise so different weeks get different plans
 const CUISINE_REPEAT = 300
 const PROTEIN_REPEAT = 400
+// Tuned on 12 real-corpus weeks: shared fresh items per week 1.7 -> 8.4, spoiling leftovers 1.9 -> 3.5, ratings unchanged.
+// Ratings barely separate top NYT recipes, so without a direct reuse reward the planner avoids waste by
+// picking ingredient-light dinners instead of sharing ingredients.
+const WASTE_WEIGHT = 4
+const REUSE_BONUS = 150 // per extra dinner that uses a non-staple already in the cart
 const OVER_BUDGET = 1e9
 const MEATLESS_SHORT = 1e12
 const RESTARTS = 4
@@ -203,8 +208,9 @@ export function planWeek(input: PlanInput): WeekPlan {
     return c < 0 ? null : cands[c]!
   }
 
-  function totals(plan: Int32Array): { total: number; waste: number } {
+  function totals(plan: Int32Array): { total: number; waste: number; shared: number } {
     let n = 0
+    let shared = 0
     for (let s = 0; s < plan.length; s++) {
       const p = slotRecipe(plan, s)
       if (!p) continue
@@ -213,7 +219,7 @@ export function planWeek(input: PlanInput): WeekPlan {
         if (!seen[i]) {
           seen[i] = 1
           touched[n++] = i
-        }
+        } else if (!staple[i]) shared++
         qtyBuf[i]! += p.qtys[k]!
       }
     }
@@ -231,11 +237,11 @@ export function planWeek(input: PlanInput): WeekPlan {
       qtyBuf[i] = 0
       seen[i] = 0
     }
-    return { total, waste }
+    return { total, waste, shared }
   }
 
   function score(plan: Int32Array): number {
-    const { total, waste } = totals(plan)
+    const { total, waste, shared } = totals(plan)
     let quality = 0
     let meatless = 0
     let empty = 0
@@ -262,7 +268,7 @@ export function planWeek(input: PlanInput): WeekPlan {
     let sc = -short * MEATLESS_SHORT
     if (total > settings.budget) sc += -OVER_BUDGET - total
     else if (settings.cheapestWeek) sc += -total - waste + quality * 0.01
-    else sc += quality - variety - waste
+    else sc += quality - variety - waste * WASTE_WEIGHT + shared * REUSE_BONUS
     return sc
   }
 
@@ -395,6 +401,8 @@ export function buildPlan(chosen: { day: Weekday; recipe: Recipe }[], ctx: Build
     const qty = [...byRecipe.values()].reduce((a, b) => a + b, 0)
     const usedBy = [...byRecipe.keys()].sort((a, b) => dayOrder.get(a)! - dayOrder.get(b)!)
     if (!item.staple && usedBy.length >= 2) reuse.push({ itemId, recipeIds: usedBy })
+    // A dinner's cost is the value of what it uses, so a pinch of cumin costs cents, not the jar.
+    for (const [rid, q] of byRecipe) recipeCost.set(rid, (recipeCost.get(rid) ?? 0) + (unit * q) / item.packageSize)
     if (item.staple && owned.has(itemId)) continue
     const packages = item.staple ? 1 : packagesFor(qty, item.packageSize)
     const price = packages * unit
@@ -408,7 +416,6 @@ export function buildPlan(chosen: { day: Weekday; recipe: Recipe }[], ctx: Build
       source: quote?.source ?? 'estimate',
       usedBy,
     })
-    for (const [rid, q] of byRecipe) recipeCost.set(rid, (recipeCost.get(rid) ?? 0) + (qty > 0 ? (price * q) / qty : price / byRecipe.size))
     if (!item.staple) {
       const left = packages - qty / item.packageSize
       if (left >= LEFTOVER_MIN_FRACTION - 1e-9) {

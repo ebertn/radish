@@ -143,6 +143,15 @@ describe('planWeek', () => {
     expect(plan.leftovers).toEqual([{ itemId: 'basil', name: 'basil', fraction: 0.5, keeping: 'fridge', useBy: '2026-10-31' }])
   })
 
+  it('prices a dinner by what it uses, not by the whole staple jar', () => {
+    const oil = item('olive-oil', { staple: true, basePrice: 9_00, packageSize: 500, aisle: 'Oils, sauces & staples' })
+    const pasta = item('pasta', { basePrice: 2_00 })
+    const plan = run([oil, pasta], [recipe('a', { pasta: 100, 'olive-oil': 25 })], { settings: settings({ nights: [0] }) })
+    // 100 g of a $2 / 100 g package + 25 ml of a $9 / 500 ml bottle = $2.00 + $0.45. The bill still buys the bottle.
+    expect(plan.dinners[0]!.costPerServing).toBe(2_45)
+    expect(plan.total).toBe(11_00)
+  })
+
   it('charges one package per staple, and nothing for staples the user owns', () => {
     const oil = item('olive-oil', { staple: true, basePrice: 9_00, packageSize: 500, aisle: 'Oils, sauces & staples' })
     const pasta = item('pasta', { basePrice: 2_00 })
