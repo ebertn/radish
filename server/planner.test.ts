@@ -1,0 +1,210 @@
+import { describe, expect, it } from 'vitest'
+import type { CatalogItem, ItemId, PlanRequest, PriceQuote, Recipe, Settings } from '../shared/domain.ts'
+import { planWeek } from './planner.ts'
+
+const item = (id: string, over: Partial<CatalogItem> = {}): CatalogItem => ({
+  id,
+  name: id,
+  aisle: 'Pantry',
+  unit: 'g',
+  packageSize: 100,
+  packageLabel: '100 g',
+  basePrice: 500,
+  diet: 'vegan',
+  allergens: [],
+  avoid: [],
+  keeping: 'shelf',
+  shelfLifeDays: 365,
+  staple: false,
+  imageName: id,
+  searchTerm: id,
+  ...over,
+})
+
+// One serving uses `qty` of each listed item.
+const recipe = (id: string, uses: Record<ItemId, number>, over: Partial<Recipe> = {}): Recipe => ({
+  id,
+  url: `https://cooking.nytimes.com/recipes/${id}`,
+  title: `Recipe ${id}`,
+  image: '',
+  rating: 4.5,
+  ratingCount: 1000,
+  totalMinutes: 30,
+  cuisine: '',
+  servings: 4,
+  ingredients: Object.entries(uses).map(([itemId, qty]) => ({
+    raw: itemId,
+    name: itemId,
+    amount: qty,
+    unit: 'g',
+    itemId,
+    qtyPerServing: qty,
+  })),
+  phases: [],
+  equipment: [],
+  diet: 'vegan',
+  allergens: [],
+  avoid: [],
+  styles: [],
+  difficulty: 'Easy',
+  cleanup: 'Easy',
+  kidFriendly: true,
+  ...over,
+})
+
+const settings = (over: Partial<Settings> = {}): Settings => ({
+  people: 1,
+  kidFriendly: false,
+  nights: [0, 1],
+  maxMinutes: 'any',
+  shoppingDay: 'auto',
+  budget: 100_00,
+  cheapestWeek: false,
+  diet: 'anything',
+  meatlessNights: 0,
+  equipment: [],
+  styles: [],
+  allergies: [],
+  wontEat: [],
+  customAvoid: [],
+  zip: '90024',
+  storeId: 'osm:node/1',
+  ...over,
+})
+
+function run(items: CatalogItem[], recipes: Recipe[], req: Partial<PlanRequest> & { settings: Settings }) {
+  const catalog = new Map(items.map((i) => [i.id, i]))
+  const prices = new Map<ItemId, PriceQuote>(items.map((i) => [i.id, { itemId: i.id, price: i.basePrice, source: 'estimate' }]))
+  return planWeek({ request: { weekStart: '2026-10-26', owned: [], ...req }, recipes, catalog, prices, storeId: 'osm:node/1' })
+}
+
+const ids = (plan: { dinners: { recipeId: string }[] }) => plan.dinners.map((d) => d.recipeId).sort()
+
+describe('planWeek', () => {
+  // Each recipe uses a whole package of its own item, so a dinner costs exactly that item's price.
+  const pricey = [item('steak', { basePrice: 30_00 }), item('lobster', { basePrice: 30_00 })]
+  const cheap = [item('beans', { basePrice: 3_00 }), item('rice', { basePrice: 3_00 })]
+  const items = [...pricey, ...cheap]
+  const recipes = [
+    recipe('steak', { steak: 100 }, { rating: 5, ratingCount: 2000 }),
+    recipe('lobster', { lobster: 100 }, { rating: 5, ratingCount: 2000 }),
+    recipe('beans', { beans: 100 }, { rating: 4, ratingCount: 2000 }),
+    recipe('rice', { rice: 100 }, { rating: 4, ratingCount: 2000 }),
+  ]
+
+  it('stays within the budget', () => {
+    // Any pair with a $30 dinner costs at least $33; only beans + rice ($6) fits $20.
+    const plan = run(items, recipes, { settings: settings({ budget: 20_00 }) })
+    expect(ids(plan)).toEqual(['beans', 'rice'])
+    expect(plan.total).toBe(6_00)
+  })
+
+  it('spends budget headroom on higher-rated dinners instead of the cheapest ones', () => {
+    // $60 for steak + lobster fits $100; 5-star beats 4-star even though it costs 10x.
+    const plan = run(items, recipes, { settings: settings({ budget: 100_00 }) })
+    expect(ids(plan)).toEqual(['lobster', 'steak'])
+    expect(plan.total).toBe(60_00)
+    expect(plan.dinners.map((d) => d.costPerServing).sort()).toEqual([30_00, 30_00])
+  })
+
+  it('cheapestWeek minimizes the bill', () => {
+    const plan = run(items, recipes, { settings: settings({ budget: 100_00, cheapestWeek: true }) })
+    expect(ids(plan)).toEqual(['beans', 'rice'])
+  })
+
+  it('returns the cheapest week when nothing fits the budget', () => {
+    const plan = run(items, recipes, { settings: settings({ budget: 1_00 }) })
+    expect(ids(plan)).toEqual(['beans', 'rice'])
+    expect(plan.total).toBeGreaterThan(1_00)
+  })
+
+  it('prefers a pair that shares a perishable package over a pair that wastes it', () => {
+    // Every recipe uses half a $6 package of a 5-day fridge green. Arugula A + arugula B buys one
+    // package with nothing left; any other pair leaves two half packages ($6 of spoilage) behind.
+    const fridge = { keeping: 'fridge' as const, shelfLifeDays: 5, basePrice: 6_00, aisle: 'Produce' as const }
+    const greens = [item('arugula', fridge), item('spinach', fridge), item('kale', fridge)]
+    const rs = [
+      recipe('arugula-a', { arugula: 50 }),
+      recipe('spinach', { spinach: 50 }),
+      recipe('arugula-b', { arugula: 50 }),
+      recipe('kale', { kale: 50 }),
+    ]
+    const plan = run(greens, rs, { settings: settings() })
+    expect(ids(plan)).toEqual(['arugula-a', 'arugula-b'])
+    expect(plan.total).toBe(6_00)
+    expect(plan.leftovers).toEqual([])
+    expect(plan.reuse).toEqual([{ itemId: 'arugula', recipeIds: plan.dinners.map((d) => d.recipeId) }])
+    expect(plan.dinners.map((d) => d.costPerServing)).toEqual([3_00, 3_00])
+  })
+
+  it('lists a half-used package as a leftover with its use-by date', () => {
+    const basil = item('basil', { keeping: 'fridge', shelfLifeDays: 5, aisle: 'Produce' })
+    const plan = run([basil], [recipe('pesto', { basil: 50 })], { settings: settings({ nights: [2] }) })
+    expect(plan.leftovers).toEqual([{ itemId: 'basil', name: 'basil', fraction: 0.5, keeping: 'fridge', useBy: '2026-10-31' }])
+  })
+
+  it('charges one package per staple, and nothing for staples the user owns', () => {
+    const oil = item('olive-oil', { staple: true, basePrice: 9_00, packageSize: 500, aisle: 'Oils, sauces & staples' })
+    const pasta = item('pasta', { basePrice: 2_00 })
+    const rs = [recipe('a', { pasta: 100, 'olive-oil': 30 }), recipe('b', { pasta: 100, 'olive-oil': 600 })]
+    // 600 + 30 ml is more than one 500 ml bottle, but a staple costs one package regardless.
+    const notOwned = run([oil, pasta], rs, { settings: settings() })
+    expect(notOwned.total).toBe(2 * 2_00 + 9_00)
+    expect(notOwned.list.map((l) => l.itemId)).toEqual(['pasta', 'olive-oil']) // Pantry before Oils
+    const owned = run([oil, pasta], rs, { settings: settings(), owned: ['olive-oil'] })
+    expect(owned.total).toBe(2 * 2_00)
+    expect(owned.list.map((l) => l.itemId)).toEqual(['pasta'])
+  })
+
+  it('excludes allergens, missing equipment, avoided ingredients and long recipes', () => {
+    const it1 = item('x')
+    const rs = [
+      recipe('peanut', { x: 10 }, { rating: 5, allergens: ['peanuts'] }),
+      recipe('airfry', { x: 10 }, { rating: 5, equipment: ['airFryer'] }),
+      recipe('cilantro', { x: 10 }, { rating: 5, ingredients: [{ raw: '', name: 'Fresh Cilantro leaves', amount: 1, unit: '', itemId: 'x', qtyPerServing: 10 }] }),
+      recipe('slow', { x: 10 }, { rating: 5, totalMinutes: 90 }),
+      recipe('ok-oven', { x: 10 }, { rating: 4, equipment: ['oven'] }),
+      recipe('ok', { x: 10 }, { rating: 4 }),
+    ]
+    const plan = run([it1], rs, {
+      settings: settings({ allergies: ['peanuts'], equipment: ['oven'], customAvoid: ['cilantro'], maxMinutes: 45 }),
+    })
+    expect(ids(plan)).toEqual(['ok', 'ok-oven'])
+  })
+
+  it('honors the meatless-night count even when meat dinners rate higher', () => {
+    const it1 = item('x')
+    const meat = (id: string) => recipe(id, { x: 10 }, { rating: 5, diet: 'meat' })
+    const veg = (id: string) => recipe(id, { x: 10 }, { rating: 4, diet: 'vegetarian' })
+    const rs = [meat('m1'), meat('m2'), meat('m3'), veg('v1'), veg('v2'), veg('v3')]
+    const plan = run([it1], rs, { settings: settings({ nights: [0, 1, 2], meatlessNights: 2 }) })
+    const chosen = ids(plan)
+    expect(chosen.filter((id) => id.startsWith('v'))).toHaveLength(2)
+    expect(chosen.filter((id) => id.startsWith('m'))).toHaveLength(1)
+  })
+
+  it('a swap (keep the other nights, exclude the current dinner) changes exactly one night', () => {
+    const it1 = item('x')
+    const rs = Array.from({ length: 12 }, (_, i) => recipe(`r${i}`, { x: 10 }, { rating: 4 + i / 12 }))
+    const s = settings({ nights: [0, 1, 2, 3, 4] })
+    const first = run([it1], rs, { settings: s })
+    expect(first.dinners).toHaveLength(5)
+    const swapped = first.dinners[2]!
+    const keep = first.dinners.filter((d) => d !== swapped).map((d) => ({ day: d.day, recipeId: d.recipeId }))
+    const second = run([it1], rs, { settings: s, keep, exclude: [swapped.recipeId] })
+    const changed = second.dinners.filter((d, i) => d.recipeId !== first.dinners[i]!.recipeId)
+    expect(changed.map((d) => d.day)).toEqual([swapped.day])
+    expect(new Set(second.dinners.map((d) => d.recipeId)).size).toBe(5)
+  })
+
+  it('is deterministic per week and varies across weeks', () => {
+    const it1 = item('x')
+    const rs = Array.from({ length: 40 }, (_, i) => recipe(`r${i}`, { x: 10 }, { rating: 4.5 }))
+    const s = settings({ nights: [0, 1, 2] })
+    const a = run([it1], rs, { settings: s, weekStart: '2026-10-26' })
+    const b = run([it1], rs, { settings: s, weekStart: '2026-10-26' })
+    expect(b).toEqual(a)
+    const weeks = ['2026-11-02', '2026-11-09', '2026-11-16'].map((w) => ids(run([it1], rs, { settings: s, weekStart: w })).join())
+    expect(new Set([ids(a).join(), ...weeks]).size).toBeGreaterThan(1)
+  })
+})

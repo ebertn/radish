@@ -1,0 +1,451 @@
+// Plans a week of dinners: hard filters, then greedy construction and seeded local search over
+// one-dinner swaps. Pure: everything it needs is in the input.
+
+import type {
+  Aisle,
+  CatalogItem,
+  Cents,
+  ItemId,
+  Leftover,
+  ListLine,
+  PlannedDinner,
+  PlanRequest,
+  PriceQuote,
+  Recipe,
+  RecipeId,
+  Settings,
+  WeekPlan,
+  Weekday,
+} from '../shared/domain.ts'
+
+export interface PlanInput {
+  request: PlanRequest
+  recipes: Recipe[]
+  catalog: Map<ItemId, CatalogItem>
+  prices: Map<ItemId, PriceQuote>
+  storeId: string
+}
+
+// ---------- Objective weights (cents-equivalent) ----------
+
+const PRIOR_RATING = 4.0 // the corpus floor; few ratings pull a recipe toward it
+const PRIOR_COUNT = 25
+const CENTS_PER_STAR = 1500 // 0.1 adjusted star on one dinner is worth $1.50 of the score
+const JITTER = 200 // per-recipe seeded noise so different weeks get different plans
+const CUISINE_REPEAT = 300
+const PROTEIN_REPEAT = 400
+const OVER_BUDGET = 1e9
+const MEATLESS_SHORT = 1e12
+const RESTARTS = 4
+const MAX_PASSES = 25
+
+export const LEFTOVER_MIN_FRACTION = 0.15
+
+// Share of a leftover's value that is lost: fridge items with a short life spoil, the rest keeps.
+export function spoilFactor(item: CatalogItem): number {
+  if (item.keeping === 'fridge') return item.shelfLifeDays <= 7 ? 1 : item.shelfLifeDays <= 21 ? 0.5 : 0.2
+  return item.keeping === 'freezer' ? 0.1 : 0.05
+}
+
+export function adjustedRating(r: Pick<Recipe, 'rating' | 'ratingCount'>): number {
+  return (PRIOR_RATING * PRIOR_COUNT + r.rating * r.ratingCount) / (PRIOR_COUNT + r.ratingCount)
+}
+
+// ---------- Hard filters ----------
+
+const DIET_OK: Record<Settings['diet'], Recipe['diet'][]> = {
+  anything: ['meat', 'fish', 'vegetarian', 'vegan'],
+  pescatarian: ['fish', 'vegetarian', 'vegan'],
+  vegetarian: ['vegetarian', 'vegan'],
+  vegan: ['vegan'],
+}
+
+export const isMeatless = (r: Recipe) => r.diet === 'vegetarian' || r.diet === 'vegan'
+
+export function passesFilters(r: Recipe, s: Settings): boolean {
+  if (s.maxMinutes !== 'any' && r.totalMinutes > s.maxMinutes) return false
+  if (!r.equipment.every((e) => s.equipment.includes(e))) return false
+  if (!DIET_OK[s.diet].includes(r.diet)) return false
+  if (r.allergens.some((a) => s.allergies.includes(a))) return false
+  if (r.avoid.some((a) => s.wontEat.includes(a))) return false
+  if (!s.styles.every((st) => r.styles.includes(st))) return false
+  if (s.kidFriendly && !r.kidFriendly) return false
+  const custom = s.customAvoid.map((t) => t.trim().toLowerCase()).filter(Boolean)
+  if (custom.length && r.ingredients.some((ing) => custom.some((t) => ing.name.toLowerCase().includes(t)))) return false
+  return true
+}
+
+// ---------- Seeded randomness ----------
+
+function hashString(s: string): number {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+// ---------- Prepared problem ----------
+
+interface Prepared {
+  recipe: Recipe
+  items: number[] // indices into the item tables, one entry per distinct item
+  qtys: number[] // week quantity for `people`, in the item's base unit
+  quality: number
+  meatless: boolean
+  cuisine: number // -1 when unknown
+  protein: number // item index of the main protein, -1 when none
+}
+
+const AISLES: Aisle[] = ['Produce', 'Meat & seafood', 'Dairy & eggs', 'Bakery', 'Frozen', 'Pantry', 'Oils, sauces & staples', 'Spices']
+
+export function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+export function planWeek(input: PlanInput): WeekPlan {
+  const { request, recipes, catalog, prices, storeId } = input
+  const { settings, weekStart } = request
+  const people = Math.max(1, settings.people)
+  const owned = new Set(request.owned)
+  const exclude = new Set(request.exclude ?? [])
+  const rng = mulberry32(hashString(weekStart))
+
+  const nights = [...new Set(settings.nights)].sort((a, b) => a - b) as Weekday[]
+  const byId = new Map(recipes.map((r) => [r.id, r]))
+  const kept = new Map<Weekday, Recipe>()
+  for (const k of request.keep ?? []) {
+    const r = byId.get(k.recipeId)
+    if (r && nights.includes(k.day) && ![...kept.values()].includes(r)) kept.set(k.day, r)
+  }
+  const keptIds = new Set([...kept.values()].map((r) => r.id))
+
+  // Item tables, indexed densely for the hot loop.
+  const itemIndex = new Map<ItemId, number>()
+  const items: CatalogItem[] = []
+  const indexOf = (id: ItemId): number => {
+    let i = itemIndex.get(id)
+    if (i === undefined) {
+      i = items.length
+      itemIndex.set(id, i)
+      items.push(catalog.get(id)!)
+    }
+    return i
+  }
+
+  const cuisineIndex = new Map<string, number>()
+  const jitter = new Map<RecipeId, number>()
+  const prepare = (r: Recipe): Prepared => {
+    const qty = new Map<number, number>()
+    for (const ing of r.ingredients) {
+      if (!ing.itemId || !catalog.has(ing.itemId)) continue
+      const i = indexOf(ing.itemId)
+      qty.set(i, (qty.get(i) ?? 0) + ing.qtyPerServing * people)
+    }
+    let protein = -1
+    for (const [i, q] of qty) if (items[i]!.aisle === 'Meat & seafood' && (protein < 0 || q > qty.get(protein)!)) protein = i
+    const c = r.cuisine.trim().toLowerCase()
+    if (c && !cuisineIndex.has(c)) cuisineIndex.set(c, cuisineIndex.size)
+    if (!jitter.has(r.id)) jitter.set(r.id, rng() * JITTER)
+    return {
+      recipe: r,
+      items: [...qty.keys()],
+      qtys: [...qty.values()],
+      quality: (adjustedRating(r) - PRIOR_RATING) * CENTS_PER_STAR + jitter.get(r.id)!,
+      meatless: isMeatless(r),
+      cuisine: c ? cuisineIndex.get(c)! : -1,
+      protein,
+    }
+  }
+
+  // Shuffle with the seed before preparing so jitter and tie order both depend on the week.
+  const pool = recipes.filter((r) => !exclude.has(r.id) && !keptIds.has(r.id) && passesFilters(r, settings))
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[pool[i], pool[j]] = [pool[j]!, pool[i]!]
+  }
+  const cands: Prepared[] = pool.map(prepare)
+  const keptPrepared = new Map([...kept].map(([day, r]) => [day, prepare(r)]))
+
+  const nItems = items.length
+  const unitPrice = items.map((it) => prices.get(it.id)?.price ?? it.basePrice)
+  const pkg = items.map((it) => it.packageSize)
+  const staple = items.map((it) => it.staple)
+  const isOwned = items.map((it) => owned.has(it.id))
+  const spoil = items.map(spoilFactor)
+
+  // Slots: every selected night; kept nights are fixed.
+  const freeSlots = nights.map((_, s) => s).filter((s) => !keptPrepared.has(nights[s]!))
+  const need = Math.min(settings.meatlessNights, nights.length)
+
+  // ---------- Evaluation ----------
+
+  const qtyBuf = new Float64Array(nItems)
+  const seen = new Uint8Array(nItems)
+  const touched = new Int32Array(nItems)
+  const cuisineCount = new Int32Array(Math.max(1, cuisineIndex.size))
+  const proteinCount = new Int32Array(Math.max(1, nItems))
+
+  const slotRecipe = (plan: Int32Array, s: number): Prepared | null => {
+    const fixed = keptPrepared.get(nights[s]!)
+    if (fixed) return fixed
+    const c = plan[s]!
+    return c < 0 ? null : cands[c]!
+  }
+
+  function totals(plan: Int32Array): { total: number; waste: number } {
+    let n = 0
+    for (let s = 0; s < plan.length; s++) {
+      const p = slotRecipe(plan, s)
+      if (!p) continue
+      for (let k = 0; k < p.items.length; k++) {
+        const i = p.items[k]!
+        if (!seen[i]) {
+          seen[i] = 1
+          touched[n++] = i
+        }
+        qtyBuf[i]! += p.qtys[k]!
+      }
+    }
+    let total = 0
+    let waste = 0
+    for (let t = 0; t < n; t++) {
+      const i = touched[t]!
+      if (staple[i]) {
+        if (!isOwned[i]) total += unitPrice[i]!
+      } else {
+        const packages = packagesFor(qtyBuf[i]!, pkg[i]!)
+        total += packages * unitPrice[i]!
+        waste += (packages - qtyBuf[i]! / pkg[i]!) * unitPrice[i]! * spoil[i]!
+      }
+      qtyBuf[i] = 0
+      seen[i] = 0
+    }
+    return { total, waste }
+  }
+
+  function score(plan: Int32Array): number {
+    const { total, waste } = totals(plan)
+    let quality = 0
+    let meatless = 0
+    let empty = 0
+    let variety = 0
+    for (let s = 0; s < plan.length; s++) {
+      const p = slotRecipe(plan, s)
+      if (!p) {
+        empty++
+        continue
+      }
+      quality += p.quality
+      if (p.meatless) meatless++
+      if (p.cuisine >= 0 && cuisineCount[p.cuisine]!++ > 0) variety += CUISINE_REPEAT
+      if (p.protein >= 0 && proteinCount[p.protein]!++ > 0) variety += PROTEIN_REPEAT
+    }
+    for (let s = 0; s < plan.length; s++) {
+      const p = slotRecipe(plan, s)
+      if (!p) continue
+      if (p.cuisine >= 0) cuisineCount[p.cuisine] = 0
+      if (p.protein >= 0) proteinCount[p.protein] = 0
+    }
+    // Empty slots during greedy construction could still be filled with meatless dinners.
+    const short = Math.max(0, need - meatless - empty)
+    let sc = -short * MEATLESS_SHORT
+    if (total > settings.budget) sc += -OVER_BUDGET - total
+    else if (settings.cheapestWeek) sc += -total - waste + quality * 0.01
+    else sc += quality - variety - waste
+    return sc
+  }
+
+  // ---------- Search ----------
+
+  const inPlan = new Uint8Array(cands.length)
+
+  function localSearch(plan: Int32Array): number {
+    let best = score(plan)
+    for (let pass = 0; pass < MAX_PASSES; pass++) {
+      let improved = false
+      const order = [...freeSlots].sort(() => rng() - 0.5)
+      for (const s of order) {
+        const cur = plan[s]!
+        let bestC = cur
+        for (let c = 0; c < cands.length; c++) {
+          if (inPlan[c]) continue
+          plan[s] = c
+          const sc = score(plan)
+          if (sc > best + 1e-6) {
+            best = sc
+            bestC = c
+          }
+        }
+        plan[s] = bestC
+        if (bestC !== cur) {
+          if (cur >= 0) inPlan[cur] = 0
+          inPlan[bestC] = 1
+          improved = true
+        }
+      }
+      if (!improved) break
+    }
+    return best
+  }
+
+  function greedy(): Int32Array {
+    const plan = new Int32Array(nights.length).fill(-1)
+    inPlan.fill(0)
+    for (const s of freeSlots) {
+      let best = -Infinity
+      let bestC = -1
+      for (let c = 0; c < cands.length; c++) {
+        if (inPlan[c]) continue
+        plan[s] = c
+        const sc = score(plan)
+        if (sc > best) {
+          best = sc
+          bestC = c
+        }
+      }
+      plan[s] = bestC
+      if (bestC >= 0) inPlan[bestC] = 1
+    }
+    return plan
+  }
+
+  function randomStart(): Int32Array {
+    const plan = new Int32Array(nights.length).fill(-1)
+    inPlan.fill(0)
+    for (const [n, s] of freeSlots.entries()) {
+      if (n >= cands.length) break
+      let c = Math.floor(rng() * cands.length)
+      while (inPlan[c]) c = (c + 1) % cands.length
+      plan[s] = c
+      inPlan[c] = 1
+    }
+    return plan
+  }
+
+  let bestPlan = greedy()
+  let bestScore = localSearch(bestPlan)
+  for (let r = 0; r < RESTARTS && cands.length > freeSlots.length; r++) {
+    const plan = randomStart()
+    const sc = localSearch(plan)
+    if (sc > bestScore) {
+      bestScore = sc
+      bestPlan = plan
+    }
+  }
+
+  // ---------- Output ----------
+
+  const chosen: { day: Weekday; p: Prepared }[] = []
+  nights.forEach((day, s) => {
+    const p = slotRecipe(bestPlan, s)
+    if (p) chosen.push({ day, p })
+  })
+  return buildPlan(chosen.map(({ day, p }) => ({ day, recipe: p.recipe })), { weekStart, storeId, people, owned, catalog, prices })
+}
+
+function packagesFor(qty: number, packageSize: number): number {
+  // Anything referenced (even "to taste") needs one package on the list.
+  return Math.max(1, Math.ceil(qty / packageSize - 1e-9))
+}
+
+interface BuildContext {
+  weekStart: string
+  storeId: string
+  people: number
+  owned: Set<ItemId>
+  catalog: Map<ItemId, CatalogItem>
+  prices: Map<ItemId, PriceQuote>
+}
+
+// Turns chosen dinners into the list, totals, per-serving costs, leftovers, and reuse.
+export function buildPlan(chosen: { day: Weekday; recipe: Recipe }[], ctx: BuildContext): WeekPlan {
+  const { weekStart, storeId, people, owned, catalog, prices } = ctx
+  // itemId -> recipeId -> week quantity
+  const use = new Map<ItemId, Map<RecipeId, number>>()
+  for (const { recipe } of chosen) {
+    for (const ing of recipe.ingredients) {
+      if (!ing.itemId || !catalog.has(ing.itemId)) continue
+      let m = use.get(ing.itemId)
+      if (!m) use.set(ing.itemId, (m = new Map()))
+      m.set(recipe.id, (m.get(recipe.id) ?? 0) + ing.qtyPerServing * people)
+    }
+  }
+
+  const list: ListLine[] = []
+  const leftovers: Leftover[] = []
+  const reuse: WeekPlan['reuse'] = []
+  const recipeCost = new Map<RecipeId, number>()
+  const dayOrder = new Map(chosen.map(({ day, recipe }) => [recipe.id, day]))
+
+  for (const [itemId, byRecipe] of use) {
+    const item = catalog.get(itemId)!
+    const quote = prices.get(itemId)
+    const unit = quote?.price ?? item.basePrice
+    const qty = [...byRecipe.values()].reduce((a, b) => a + b, 0)
+    const usedBy = [...byRecipe.keys()].sort((a, b) => dayOrder.get(a)! - dayOrder.get(b)!)
+    if (!item.staple && usedBy.length >= 2) reuse.push({ itemId, recipeIds: usedBy })
+    if (item.staple && owned.has(itemId)) continue
+    const packages = item.staple ? 1 : packagesFor(qty, item.packageSize)
+    const price = packages * unit
+    list.push({
+      itemId,
+      name: item.name,
+      aisle: item.aisle,
+      packages,
+      packageLabel: item.packageLabel,
+      price,
+      source: quote?.source ?? 'estimate',
+      usedBy,
+    })
+    for (const [rid, q] of byRecipe) recipeCost.set(rid, (recipeCost.get(rid) ?? 0) + (qty > 0 ? (price * q) / qty : price / byRecipe.size))
+    if (!item.staple) {
+      const left = packages - qty / item.packageSize
+      if (left >= LEFTOVER_MIN_FRACTION - 1e-9) {
+        leftovers.push({
+          itemId,
+          name: item.name,
+          fraction: Math.round(Math.min(1, left) * 100) / 100,
+          keeping: item.keeping,
+          useBy: addDays(weekStart, item.shelfLifeDays),
+        })
+      }
+    }
+  }
+
+  const aisleRank = (a: Aisle) => AISLES.indexOf(a)
+  list.sort((a, b) => aisleRank(a.aisle) - aisleRank(b.aisle) || a.name.localeCompare(b.name))
+  leftovers.sort((a, b) => a.useBy.localeCompare(b.useBy) || a.name.localeCompare(b.name))
+  reuse.sort((a, b) => b.recipeIds.length - a.recipeIds.length || a.itemId.localeCompare(b.itemId))
+
+  const dinners: PlannedDinner[] = chosen
+    .map(({ day, recipe }) => ({
+      day,
+      recipeId: recipe.id,
+      title: recipe.title,
+      image: recipe.image,
+      cuisine: recipe.cuisine,
+      costPerServing: Math.round((recipeCost.get(recipe.id) ?? 0) / people) as Cents,
+    }))
+    .sort((a, b) => a.day - b.day)
+
+  return {
+    weekStart,
+    storeId,
+    dinners,
+    list,
+    total: list.reduce((a, l) => a + l.price, 0),
+    leftovers,
+    reuse,
+  }
+}
