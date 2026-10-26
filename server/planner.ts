@@ -51,6 +51,8 @@ const DISHES: RegExp[] = [
   /\b(burgers?|sandwich(es)?)\b/,
   /\bmeatballs?\b/,
 ]
+// Tofu and tempeh sit in the produce aisle but anchor a dinner like meat does.
+const isProtein = (item: CatalogItem): boolean => item.aisle === 'Meat & seafood' || /tofu|tempeh/.test(item.id)
 const dishOf = (title: string): number => DISHES.findIndex((re) => re.test(title.toLowerCase()))
 // "Italian American Inspired" and "Italian" are one cuisine for variety.
 const cuisineKey = (c: string): string => c.trim().toLowerCase().split(/\s+/)[0] ?? ''
@@ -181,7 +183,7 @@ export function planWeek(input: PlanInput): WeekPlan {
     // The main ingredient: the largest meat or fish, else the costliest fresh item (lentils in a dal).
     // Without the fallback, the reuse bonus fills a week with three lentil dinners.
     let protein = -1
-    for (const [i, q] of qty) if (items[i]!.aisle === 'Meat & seafood' && (protein < 0 || q > qty.get(protein)!)) protein = i
+    for (const [i, q] of qty) if (isProtein(items[i]!) && (protein < 0 || q > qty.get(protein)!)) protein = i
     if (protein < 0) {
       const value = (i: number) => (qty.get(i)! / items[i]!.packageSize) * items[i]!.basePrice
       for (const i of qty.keys()) if (!items[i]!.staple && (protein < 0 || value(i) > value(protein))) protein = i
