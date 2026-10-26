@@ -1073,7 +1073,7 @@ img {
   font-weight: 500;
 }
 .grocery-seg {
-  margin: 13px var(--pad) 0;
+  margin: 9px var(--pad) 0;
 }
 .grocery .page-dots {
   margin: 13px 0 12px;
@@ -1140,7 +1140,7 @@ img {
   color: var(--muted);
 }
 .list-group {
-  margin-top: 20px;
+  margin-top: 18px;
 }
 .group-label {
   font-size: 12px;
