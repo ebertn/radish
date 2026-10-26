@@ -87,7 +87,7 @@ export function Grocery({
           </span>
           <span className="sep">•</span>
           <button type="button" className="shop-link" onClick={() => openSheet('shopping-day', { weekStart })}>
-            <CartIcon size={20} /> Shop {shop.day.toLowerCase().startsWith('to') ? shop.day.toLowerCase() : shop.day} <PencilIcon size={15} />
+            <CartIcon size={20} /> Shop {/^(Today|Tomorrow|Yesterday)$/.test(shop.day) ? shop.day.toLowerCase() : shop.day} <PencilIcon size={15} />
           </button>
         </div>
         <Segmented

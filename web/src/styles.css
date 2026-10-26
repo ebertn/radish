@@ -1045,12 +1045,21 @@ img {
 .grocery-sub {
   display: flex;
   align-items: center;
+  white-space: nowrap;
   gap: 8px;
   margin-top: 18px;
   padding: 0 var(--pad);
   font-size: 17px;
   font-weight: 500;
   color: var(--muted);
+}
+.grocery-sub > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shop-link {
+  flex: none;
 }
 .grocery-sub .sep {
   color: #c4bfc6;

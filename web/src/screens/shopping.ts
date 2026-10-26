@@ -20,8 +20,11 @@ export function relativeDay(date: IsoDate): string {
 }
 
 export function shoppingDayText(shoppingDay: Weekday | 'auto', nights: Weekday[], weekStart: IsoDate) {
-  const date = shoppingDate(shoppingDay, nights, weekStart)
-  const before = daysBetween(date, addDays(weekStart, Math.min(...nights)))
+  const planned = shoppingDate(shoppingDay, nights, weekStart)
+  const before = daysBetween(planned, addDays(weekStart, Math.min(...nights)))
+  // Missed the shopping day but the week is still running: the list is for today.
+  const today = todayIso()
+  const date = planned < today && addDays(weekStart, 6) >= today ? today : planned
   const lead = before === 0 ? 'the day of your first dinner' : `${plural(before, 'day')} before your first dinner`
   return {
     date,

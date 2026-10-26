@@ -136,14 +136,14 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
           <div className="stats-page">
             <Stat label="Per serving" value={cost !== null ? money(cost) : '—'} />
             <Stat label="NYT rating" value={`${recipe.rating.toFixed(1)}★ (${compact(recipe.ratingCount)})`} />
-            <Stat label="Cuisine" value={recipe.cuisine || 'Home'} />
+            <Stat label="Cuisine" value={recipe.cuisine || '—'} />
           </div>
         </SnapPager>
 
         <h2 className="caps-heading">Ingredients</h2>
         <div className="ing-grid">
           {images.map((i) => (
-            <img key={i.name} src={ingredientImage(i.image)} alt={i.name} loading="lazy" draggable={false} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+            <img key={i.name} src={ingredientImage(i.image)} alt={i.name} loading="lazy" draggable={false} onError={(e) => (e.currentTarget.style.display = 'none')} />
           ))}
         </div>
         <table className="ing-table">

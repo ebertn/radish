@@ -125,7 +125,7 @@ function DinnerRow({ weekStart, dinner: d }: { weekStart: IsoDate; dinner: Plann
               {thumbs?.down ?? 0}
             </span>
           </div>
-          <div className="dinner-cuisine">{d.cuisine || 'Dinner'}</div>
+          <div className="dinner-cuisine">{d.cuisine || '\u00a0'}</div>
         </div>
         <button
           type="button"
