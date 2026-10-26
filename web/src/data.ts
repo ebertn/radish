@@ -1,0 +1,213 @@
+import { useEffect, useState } from 'react'
+import type { IsoDate, PlanRequest, Recipe, RecipeId, Settings, Weekday } from '../../shared/domain'
+import { getCatalog, getRecipe, getStores, postPlan } from './api'
+import { todayIso } from './dates'
+import { getState, setState, toggleIn, useApp, type PlanRecord, type State } from './state'
+
+// ---------- Catalog, stores, recipes ----------
+
+let catalogRequested = false
+export function ensureCatalog() {
+  if (catalogRequested) return
+  catalogRequested = true
+  getCatalog()
+    .then((catalog) => setState({ catalog }))
+    .catch(() => (catalogRequested = false))
+}
+
+const storesRequested = new Set<string>()
+export function ensureStores(zip: string) {
+  if (!/^\d{5}$/.test(zip) || storesRequested.has(zip)) return
+  storesRequested.add(zip)
+  getStores(zip)
+    .then((stores) => {
+      setState((s) => {
+        const patch: Partial<State> = { stores: { ...s.stores, [zip]: stores } }
+        // No store chosen yet: take the nearest one.
+        if (s.settings.zip === zip && !s.settings.storeId && stores.length) {
+          const nearest = [...stores].sort((a, b) => a.distanceKm - b.distanceKm)[0]!
+          patch.settings = { ...s.settings, storeId: nearest.id }
+        }
+        return patch
+      })
+    })
+    .catch(() => storesRequested.delete(zip))
+}
+
+const recipesRequested = new Set<RecipeId>()
+export function useRecipe(id: RecipeId | null): Recipe | null {
+  const recipe = useApp((s) => (id ? s.recipes[id] : undefined))
+  useEffect(() => {
+    if (!id || recipe || recipesRequested.has(id)) return
+    recipesRequested.add(id)
+    getRecipe(id)
+      .then((r) => setState((s) => ({ recipes: { ...s.recipes, [id]: r } })))
+      .catch(() => recipesRequested.delete(id))
+  }, [id, recipe])
+  return recipe ?? null
+}
+
+// ---------- Planning ----------
+
+export function settingsKey(s: Settings): string {
+  return JSON.stringify(s)
+}
+
+export function ownedKey(owned: string[]): string {
+  return [...owned].sort().join(',')
+}
+
+export type PlanMode =
+  | { kind: 'full' } // settings changed or first view
+  | { kind: 'keepAll' } // pantry changed: same dinners, re-priced list
+  | { kind: 'swap'; day: Weekday }
+  | { kind: 'remove'; day: Weekday }
+  | { kind: 'fresh' } // "Want a completely new week?"
+
+const sequence: Record<IsoDate, number> = {}
+
+export function canPlan(s: State): boolean {
+  return /^\d{5}$/.test(s.settings.zip) && s.settings.storeId !== null
+}
+
+export async function planWeek(weekStart: IsoDate, mode: PlanMode): Promise<void> {
+  const s = getState()
+  if (!canPlan(s)) return
+  const current = s.plans[weekStart]?.plan
+  let removed = s.removedDays[weekStart] ?? []
+  let excluded = s.excluded[weekStart] ?? []
+  let keep: PlanRequest['keep'] = []
+
+  if (mode.kind === 'keepAll' && current) keep = current.dinners.map((d) => ({ day: d.day, recipeId: d.recipeId }))
+  if ((mode.kind === 'swap' || mode.kind === 'remove') && current) {
+    keep = current.dinners.filter((d) => d.day !== mode.day).map((d) => ({ day: d.day, recipeId: d.recipeId }))
+    const out = current.dinners.find((d) => d.day === mode.day)
+    if (mode.kind === 'swap' && out) excluded = [...new Set([...excluded, out.recipeId])]
+    if (mode.kind === 'remove') removed = [...new Set([...removed, mode.day])]
+  }
+  if (mode.kind === 'fresh') {
+    removed = []
+    excluded = current ? current.dinners.map((d) => d.recipeId) : []
+  }
+  if (mode.kind === 'full') removed = removed.filter((d) => s.settings.nights.includes(d))
+
+  const seq = (sequence[weekStart] ?? 0) + 1
+  sequence[weekStart] = seq
+  setState((st) => ({
+    planning: { ...st.planning, [weekStart]: true },
+    removedDays: { ...st.removedDays, [weekStart]: removed },
+    excluded: { ...st.excluded, [weekStart]: excluded },
+  }))
+
+  const body: PlanRequest = {
+    settings: { ...s.settings, nights: s.settings.nights.filter((d) => !removed.includes(d)) },
+    weekStart,
+    owned: s.owned,
+    keep,
+    exclude: excluded,
+  }
+  try {
+    const plan = await postPlan(body)
+    if (sequence[weekStart] !== seq) return
+    const record: PlanRecord = { plan, settingsKey: settingsKey(s.settings), ownedKey: ownedKey(s.owned) }
+    setState((st) => {
+      const planErrors = { ...st.planErrors }
+      delete planErrors[weekStart]
+      // Checked-off lines that are no longer on the list fall away.
+      const checked = (st.checked[weekStart] ?? []).filter((id) => plan.list.some((l) => l.itemId === id))
+      return {
+        plans: { ...st.plans, [weekStart]: record },
+        planning: { ...st.planning, [weekStart]: false },
+        planErrors,
+        checked: { ...st.checked, [weekStart]: checked },
+      }
+    })
+  } catch (err) {
+    if (sequence[weekStart] !== seq) return
+    setState((st) => ({
+      planning: { ...st.planning, [weekStart]: false },
+      planErrors: { ...st.planErrors, [weekStart]: err instanceof Error ? err.message : 'Could not plan this week' },
+    }))
+  }
+}
+
+// Settings keys settle 600 ms after the last change, so dragging the budget slider plans once.
+export function useDebouncedSettingsKey(): string {
+  const key = useApp((s) => settingsKey(s.settings))
+  const [debounced, setDebounced] = useState(key)
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(key), 600)
+    return () => clearTimeout(t)
+  }, [key])
+  return debounced
+}
+
+// Generates the viewed week lazily the first time it's shown, and re-plans it when it's gone stale
+// (settings changed: full re-plan; pantry changed: same dinners, re-priced list).
+export function useEnsurePlan(weekStart: IsoDate, debouncedKey: string) {
+  const record = useApp((s) => s.plans[weekStart])
+  const owned = useApp((s) => ownedKey(s.owned))
+  const ready = useApp(canPlan)
+  const planning = useApp((s) => s.planning[weekStart] ?? false)
+  const failed = useApp((s) => s.planErrors[weekStart] !== undefined)
+  useEffect(() => {
+    if (!ready || planning || failed) return
+    if (settingsKey(getState().settings) !== debouncedKey) return // still settling
+    if (!record || record.settingsKey !== debouncedKey) void planWeek(weekStart, { kind: 'full' })
+    else if (record.ownedKey !== owned) void planWeek(weekStart, { kind: 'keepAll' })
+  }, [ready, planning, failed, record, owned, debouncedKey, weekStart])
+}
+
+export function retryPlan(weekStart: IsoDate) {
+  setState((s) => {
+    const planErrors = { ...s.planErrors }
+    delete planErrors[weekStart]
+    return { planErrors }
+  })
+}
+
+// ---------- Votes, cooking, favorites ----------
+
+export function vote(recipeId: RecipeId, dir: 1 | -1) {
+  setState((s) => {
+    const t = s.thumbs[recipeId] ?? { up: 0, down: 0, mine: 0 }
+    let { up, down } = t
+    if (t.mine === 1) up--
+    if (t.mine === -1) down--
+    const mine = t.mine === dir ? 0 : dir
+    if (mine === 1) up++
+    if (mine === -1) down++
+    return { thumbs: { ...s.thumbs, [recipeId]: { up, down, mine } } }
+  })
+}
+
+export function markCooked(recipe: Recipe) {
+  setState((s) => {
+    const today = todayIso()
+    const cooked = [{ recipeId: recipe.id, title: recipe.title, image: recipe.image, cuisine: recipe.cuisine, date: today }, ...s.cooked]
+    // Leftovers this dinner opened that keep in the freezer move to Kitchen's freezer list.
+    const freezer = [...s.freezer]
+    for (const { plan } of Object.values(s.plans)) {
+      if (!plan.dinners.some((d) => d.recipeId === recipe.id)) continue
+      for (const left of plan.leftovers) {
+        const line = plan.list.find((l) => l.itemId === left.itemId)
+        const usedHere = line ? line.usedBy.includes(recipe.id) : recipe.ingredients.some((i) => i.itemId === left.itemId)
+        if (!usedHere || left.keeping !== 'freezer' || freezer.some((f) => f.itemId === left.itemId)) continue
+        freezer.unshift({ itemId: left.itemId, name: left.name, fraction: left.fraction, frozenOn: today })
+      }
+    }
+    return { cooked, freezer }
+  })
+}
+
+export function toggleFavorite(recipe: Recipe) {
+  setState((s) => ({
+    favorites: s.favorites.some((f) => f.recipeId === recipe.id)
+      ? s.favorites.filter((f) => f.recipeId !== recipe.id)
+      : [{ recipeId: recipe.id, title: recipe.title, image: recipe.image, cuisine: recipe.cuisine }, ...s.favorites],
+  }))
+}
+
+export function toggleChecked(weekStart: IsoDate, itemId: string) {
+  setState((s) => ({ checked: { ...s.checked, [weekStart]: toggleIn(s.checked[weekStart] ?? [], itemId) } }))
+}

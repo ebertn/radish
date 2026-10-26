@@ -1,0 +1,154 @@
+import { useSyncExternalStore } from 'react'
+import type { CatalogItem, IsoDate, ItemId, Recipe, RecipeId, Settings, Store, WeekPlan, Weekday } from '../../shared/domain'
+
+export const DEFAULT_SETTINGS: Settings = {
+  people: 1,
+  kidFriendly: false,
+  nights: [0, 1, 2, 3, 4],
+  maxMinutes: 'any',
+  shoppingDay: 'auto',
+  budget: 10500,
+  cheapestWeek: false,
+  diet: 'anything',
+  meatlessNights: 1,
+  equipment: ['oven', 'airFryer'],
+  styles: [],
+  allergies: [],
+  wontEat: [],
+  customAvoid: [],
+  zip: '90024',
+  storeId: null,
+}
+
+export interface PlanRecord {
+  plan: WeekPlan
+  settingsKey: string // settings the plan was built with
+  ownedKey: string // pantry the list was priced against
+}
+
+export interface FreezerItem {
+  itemId: ItemId
+  name: string
+  fraction: number
+  frozenOn: IsoDate
+}
+
+export interface RecipeRef {
+  recipeId: RecipeId
+  title: string
+  image: string
+  cuisine: string
+}
+
+export interface CookedEntry extends RecipeRef {
+  date: IsoDate
+}
+
+export interface Thumbs {
+  up: number
+  down: number
+  mine: 1 | -1 | 0
+}
+
+export interface Persisted {
+  settings: Settings
+  plans: Record<IsoDate, PlanRecord>
+  removedDays: Record<IsoDate, Weekday[]> // nights dropped from one week with "Remove"
+  excluded: Record<IsoDate, RecipeId[]> // recipes swapped out of a week
+  owned: ItemId[] // pantry staples ticked in Kitchen
+  checked: Record<IsoDate, ItemId[]> // grocery lines ticked off
+  thumbs: Record<RecipeId, Thumbs>
+  cooked: CookedEntry[]
+  favorites: RecipeRef[]
+  freezer: FreezerItem[]
+}
+
+export interface Transient {
+  catalog: CatalogItem[] | null
+  stores: Record<string, Store[]> // by ZIP
+  recipes: Record<RecipeId, Recipe>
+  planning: Record<IsoDate, boolean>
+  planErrors: Record<IsoDate, string>
+}
+
+export interface State extends Persisted, Transient {}
+
+const KEY = 'tapcook:v1'
+
+export function emptyPersisted(): Persisted {
+  return {
+    settings: DEFAULT_SETTINGS,
+    plans: {},
+    removedDays: {},
+    excluded: {},
+    owned: [],
+    checked: {},
+    thumbs: {},
+    cooked: [],
+    favorites: [],
+    freezer: [],
+  }
+}
+
+function load(): Persisted {
+  const base = emptyPersisted()
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (!raw) return base
+    const saved = JSON.parse(raw) as Partial<Persisted>
+    return { ...base, ...saved, settings: { ...DEFAULT_SETTINGS, ...saved.settings } }
+  } catch {
+    return base
+  }
+}
+
+let state: State = { ...load(), catalog: null, stores: {}, recipes: {}, planning: {}, planErrors: {} }
+const listeners = new Set<() => void>()
+let saveQueued = false
+
+function save() {
+  saveQueued = false
+  const { catalog: _c, stores: _s, recipes: _r, planning: _p, planErrors: _e, ...persisted } = state
+  try {
+    localStorage.setItem(KEY, JSON.stringify(persisted))
+  } catch {
+    // Storage full or disabled: the session still works, it just won't survive a reload.
+  }
+}
+
+export function getState(): State {
+  return state
+}
+
+export function setState(patch: Partial<State> | ((s: State) => Partial<State>)) {
+  const next = typeof patch === 'function' ? patch(state) : patch
+  state = { ...state, ...next }
+  if (!saveQueued) {
+    saveQueued = true
+    queueMicrotask(save)
+  }
+  for (const l of listeners) l()
+}
+
+// Seed state the first time the app runs (fixtures mode uses this to mirror the mockups).
+export function seedIfFresh(seed: Partial<Persisted>) {
+  if (localStorage.getItem(KEY)) return
+  setState(seed)
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+export function useApp<T>(select: (s: State) => T): T {
+  return useSyncExternalStore(subscribe, () => select(state))
+}
+
+export function updateSettings(patch: Partial<Settings>) {
+  setState((s) => ({ settings: { ...s.settings, ...patch } }))
+}
+
+export function toggleIn<T>(list: T[], value: T): T[] {
+  return list.includes(value) ? list.filter((v) => v !== value) : [...list, value]
+}
