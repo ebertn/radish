@@ -90,7 +90,8 @@ export function parseSize(size: string | undefined): Measure | null {
 function inItemUnit(m: Measure, item: CatalogItem): number | null {
   if (m.unit === item.unit) return m.amount
   if (item.unit === 'g' && m.unit === 'ml' && item.gPerMl) return m.amount * item.gPerMl
-  if (item.unit === 'ml' && m.unit === 'g' && item.gPerMl) return m.amount / item.gPerMl
+  // Kroger labels liquids in plain ounces ("32 oz" broth), so a weight reads as water-dense volume.
+  if (item.unit === 'ml' && m.unit === 'g') return m.amount / (item.gPerMl ?? 1)
   if (item.unit === 'g' && m.unit === 'count' && item.gPerCount) return m.amount * item.gPerCount
   if (item.unit === 'count' && m.unit === 'g' && item.gPerCount) return m.amount / item.gPerCount
   return null
@@ -112,7 +113,8 @@ export function selectKrogerPrice(item: CatalogItem, products: KrogerProduct[]):
       const amount = inItemUnit(measure, item)
       if (!amount) continue
       const ratio = amount / item.packageSize
-      if (ratio < 1 / SIZE_TOLERANCE || ratio > SIZE_TOLERANCE) continue
+      // A per-pound price scales to any amount; a packaged product has to be about the right size.
+      if (it.soldBy !== 'WEIGHT' && (ratio < 1 / SIZE_TOLERANCE || ratio > SIZE_TOLERANCE)) continue
       const cents = (dollars * 100 * item.packageSize) / amount
       if (best === null || cents < best) best = cents
     }
@@ -206,6 +208,14 @@ async function krogerLocationId(store: LiveStore, banner: string, bearer: string
 
 type PriceCache = Record<ItemId, { price: Cents | null; at: number }>
 
+// Kroger search matches every word, so "large eggs dozen" finds nothing while "eggs" works.
+// Try the specific term first, then the shopping-list name, then its last word.
+export function searchTerms(item: CatalogItem): string[] {
+  const name = item.name.toLowerCase().replace(/\(.*?\)/g, '').replace(/,.*$/, '').trim()
+  const last = name.split(/\s+/).at(-1) ?? ''
+  return [...new Set([item.searchTerm, ...[name, last].filter((t) => t.length > 2)])]
+}
+
 async function mapLimit<T>(xs: T[], limit: number, fn: (x: T) => Promise<void>): Promise<void> {
   let next = 0
   await Promise.all(
@@ -224,14 +234,19 @@ async function liveQuotes(store: LiveStore, banner: string, items: CatalogItem[]
   const cache = (await readJson<PriceCache>(file)) ?? {}
   const now = Date.now()
   const stale = items.filter((it) => !(cache[it.id] && now - cache[it.id]!.at < DAY_MS))
-  await mapLimit(stale, 4, async (item) => {
+  await mapLimit(stale, 8, async (item) => {
     try {
-      const { data } = await krogerGet<{ data: KrogerProduct[] }>(
-        '/products',
-        { 'filter.term': item.searchTerm, 'filter.locationId': locationId, 'filter.limit': '10' },
-        bearer,
-      )
-      cache[item.id] = { price: selectKrogerPrice(item, data), at: Date.now() }
+      let price: Cents | null = null
+      for (const term of searchTerms(item)) {
+        const { data } = await krogerGet<{ data: KrogerProduct[] }>(
+          '/products',
+          { 'filter.term': term, 'filter.locationId': locationId, 'filter.limit': '10' },
+          bearer,
+        )
+        price = selectKrogerPrice(item, data)
+        if (price !== null) break
+      }
+      cache[item.id] = { price, at: Date.now() }
     } catch {
       // Not cached: retried on the next plan; this item falls back to the estimate.
     }
@@ -258,13 +273,24 @@ async function tryLiveQuotes(store: LiveStore, items: CatalogItem[]): Promise<Ma
   const banner = chainByKey(store.chain)?.krogerBanner
   const creds = krogerCredentials()
   if (!banner || !creds) return new Map()
-  try {
-    return await liveQuotes(store, banner, items, creds.id, creds.secret)
-  } catch (err) {
-    console.warn(`live prices unavailable for ${store.name}: ${(err as Error).message}`)
-    return new Map()
+  // A cold cache takes about a minute to fill. Wait briefly, then plan with estimates while the fill finishes
+  // in the background; the next plan gets live prices. One fill per store at a time.
+  let fill = inFlight.get(store.id)
+  if (!fill) {
+    fill = liveQuotes(store, banner, items, creds.id, creds.secret)
+      .catch((err) => {
+        console.warn(`live prices unavailable for ${store.name}: ${(err as Error).message}`)
+        return new Map<ItemId, Cents>()
+      })
+      .finally(() => inFlight.delete(store.id))
+    inFlight.set(store.id, fill)
   }
+  const timeout = new Promise<Map<ItemId, Cents>>((resolve) => setTimeout(() => resolve(new Map()), LIVE_WAIT_MS).unref())
+  return Promise.race([fill, timeout])
 }
+
+const LIVE_WAIT_MS = Number(process.env.LIVE_WAIT_MS ?? 5000)
+const inFlight = new Map<string, Promise<Map<ItemId, Cents>>>()
 
 // Sets store.priceSource to 'live' when at least one quote came from the live API.
 // For a store without live prices, `reference` (a nearby Kroger banner) anchors the estimate to today's

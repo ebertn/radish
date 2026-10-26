@@ -59,7 +59,7 @@ export interface CatalogItem {
   imageName: string // TheMealDB ingredient image name: themealdb.com/images/ingredients/<imageName>.png
   searchTerm: string // query sent to a live price API (Kroger product search)
   gPerMl?: number // density, when recipes measure a gram-based item by volume (quinoa by the cup)
-  gPerCount?: number // weight of one piece, when recipes count a gram-based item ("2 carrots")
+  gPerCount?: number // weight of one piece: counts a gram-based item ("2 carrots"), or weighs a counted one (limes sold per lb)
 }
 
 // ---------- Recipes ----------

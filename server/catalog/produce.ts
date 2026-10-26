@@ -22,20 +22,20 @@ export const produce: CatalogItem[] = [
   r('makrut-lime-leaves', 'Makrut lime leaves', 'count', 20, '0.5 oz', 349, 'makrut lime leaves', 'kaffir lime leaves', { shelfLifeDays: 14 }),
 
   // Citrus and fruit
-  r('lemon', 'Lemons', 'count', 1, '1 count', 79, 'Lemon', 'lemon', { shelfLifeDays: 21 }),
-  r('lime', 'Limes', 'count', 1, '1 count', 50, 'Lime', 'lime', { shelfLifeDays: 21 }),
-  r('orange', 'Oranges', 'count', 1, '1 count', 99, 'Orange', 'navel orange', { shelfLifeDays: 21 }),
-  r('avocado', 'Avocados', 'count', 1, '1 count', 149, 'Avocado', 'hass avocado', { shelfLifeDays: 3 }),
-  r('apple', 'Apples', 'count', 1, '1 count', 129, 'Apples', 'honeycrisp apple', { shelfLifeDays: 21 }),
+  r('lemon', 'Lemons', 'count', 1, '1 count', 79, 'Lemon', 'lemon', { gPerCount: 110, shelfLifeDays: 21 }),
+  r('lime', 'Limes', 'count', 1, '1 count', 50, 'Lime', 'lime', { gPerCount: 65, shelfLifeDays: 21 }),
+  r('orange', 'Oranges', 'count', 1, '1 count', 99, 'Orange', 'navel orange', { gPerCount: 200, shelfLifeDays: 21 }),
+  r('avocado', 'Avocados', 'count', 1, '1 count', 149, 'Avocado', 'hass avocado', { gPerCount: 170, shelfLifeDays: 3 }),
+  r('apple', 'Apples', 'count', 1, '1 count', 129, 'Apples', 'honeycrisp apple', { gPerCount: 200, shelfLifeDays: 21 }),
 
   // Peppers and chiles
   r('red-bell-pepper', 'Red bell peppers', 'count', 1, '1 count', 179, 'Red Pepper', 'red bell pepper', { shelfLifeDays: 10 }),
   r('yellow-bell-pepper', 'Yellow bell peppers', 'count', 1, '1 count', 179, 'Yellow Pepper', 'yellow bell pepper', { shelfLifeDays: 10 }),
   r('green-bell-pepper', 'Green bell peppers', 'count', 1, '1 count', 119, 'Green Pepper', 'green bell pepper', { shelfLifeDays: 10 }),
-  r('jalapeno', 'Jalapeños', 'count', 1, '1 count', 20, 'Jalapeno', 'jalapeno pepper', { ...spicy, shelfLifeDays: 10 }),
-  r('serrano-chile', 'Serrano chiles', 'count', 1, '1 count', 15, 'Green Chilli', 'serrano pepper', { ...spicy, shelfLifeDays: 10 }),
+  r('jalapeno', 'Jalapeños', 'count', 1, '1 count', 20, 'Jalapeno', 'jalapeno pepper', { gPerCount: 25, ...spicy, shelfLifeDays: 10 }),
+  r('serrano-chile', 'Serrano chiles', 'count', 1, '1 count', 15, 'Green Chilli', 'serrano pepper', { gPerCount: 10, ...spicy, shelfLifeDays: 10 }),
   r('thai-chile', 'Thai chiles', 'g', 28, '1 oz', 199, 'Birds-eye Chillies', 'thai chili peppers', { ...spicy, shelfLifeDays: 10, gPerCount: 2 }),
-  r('poblano', 'Poblano peppers', 'count', 1, '1 count', 79, 'Green Pepper', 'poblano pepper', { shelfLifeDays: 10 }),
+  r('poblano', 'Poblano peppers', 'count', 1, '1 count', 79, 'Green Pepper', 'poblano pepper', { gPerCount: 120, shelfLifeDays: 10 }),
 
   // Tomatoes, cucumbers, squash
   r('tomato', 'Tomatoes', 'g', 454, '1 lb', 229, 'Tomatoes', 'tomatoes on the vine', { shelfLifeDays: 5, gPerCount: 180, gPerMl: 0.75 }),
@@ -57,7 +57,7 @@ export const produce: CatalogItem[] = [
   r('sweet-potato', 'Sweet potatoes', 'g', 454, '1 lb', 149, 'Sweet Potatoes', 'sweet potatoes', { ...shelf, gPerCount: 250, gPerMl: 0.6 }),
   r('carrot', 'Carrots', 'g', 907, '2 lb bag', 199, 'Carrots', 'carrots 2 lb bag', { shelfLifeDays: 21, gPerCount: 60, gPerMl: 0.55 }),
   r('celery', 'Celery', 'g', 454, '1 bunch', 229, 'Celery', 'celery stalks', { shelfLifeDays: 14, gPerCount: 40, gPerMl: 0.5 }),
-  r('fennel', 'Fennel', 'count', 1, '1 bulb', 249, 'Fennel Bulb', 'fennel bulb', { shelfLifeDays: 7 }),
+  r('fennel', 'Fennel', 'count', 1, '1 bulb', 249, 'Fennel Bulb', 'fennel bulb', { gPerCount: 300, shelfLifeDays: 7 }),
   r('parsnip', 'Parsnips', 'g', 454, '1 lb', 299, 'Parsnips', 'parsnips', { shelfLifeDays: 21, gPerCount: 120, gPerMl: 0.55 }),
   r('beet', 'Beets', 'g', 454, '1 lb', 299, 'Beetroot', 'red beets', { shelfLifeDays: 21, gPerCount: 150, gPerMl: 0.6 }),
   r('radish', 'Radishes', 'g', 170, '6 oz bag', 199, 'Radish', 'red radishes', { shelfLifeDays: 10, gPerCount: 15, gPerMl: 0.5 }),
@@ -74,7 +74,7 @@ export const produce: CatalogItem[] = [
   r('green-beans', 'Green beans', 'g', 454, '1 lb', 299, 'Green Beans', 'fresh green beans', { gPerMl: 0.45 }),
   r('snap-peas', 'Sugar snap peas', 'g', 227, '8 oz', 349, 'Sugar Snap Peas', 'sugar snap peas', { gPerMl: 0.4 }),
   r('asparagus', 'Asparagus', 'g', 454, '1 bunch (1 lb)', 399, 'Asparagus', 'asparagus bunch', { shelfLifeDays: 5, gPerCount: 20 }),
-  r('corn', 'Corn on the cob', 'count', 1, '1 ear', 69, 'Corn On The Cob', 'sweet corn ear', { shelfLifeDays: 3 }),
+  r('corn', 'Corn on the cob', 'count', 1, '1 ear', 69, 'Corn On The Cob', 'sweet corn ear', { gPerCount: 250, shelfLifeDays: 3 }),
   r('bean-sprouts', 'Bean sprouts', 'g', 340, '12 oz', 249, 'Bean Sprouts', 'mung bean sprouts', { shelfLifeDays: 3, gPerMl: 0.3 }),
 
   // Greens

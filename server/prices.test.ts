@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CatalogItem, Store } from '../shared/domain.ts'
-import { type KrogerProduct, nearestLocation, parseSize, quotePrices, selectKrogerPrice, shelfPrice } from './prices.ts'
+import { type KrogerProduct, nearestLocation, parseSize, quotePrices, searchTerms, selectKrogerPrice, shelfPrice } from './prices.ts'
 
 const item = (over: Partial<CatalogItem>): CatalogItem => ({
   id: 'x',
@@ -109,10 +109,22 @@ describe('Kroger parsing and selection', () => {
 
   it('converts volume sizes for gram items with a density, and rejects incompatible units', () => {
     const oil = item({ unit: 'ml', packageSize: 500 })
-    expect(selectKrogerPrice(oil, products)).toBeNull()
+    const counted: KrogerProduct[] = [{ productId: 'c', items: [{ size: '12 ct', soldBy: 'UNIT', price: { regular: 3.0 } }] }]
+    expect(selectKrogerPrice(oil, counted)).toBeNull()
     const rice = item({ unit: 'g', packageSize: 900, gPerMl: 0.85 })
     const byVolume: KrogerProduct[] = [{ productId: 'r', items: [{ size: '1 qt', soldBy: 'UNIT', price: { regular: 3.0, promo: 0 } }] }]
     expect(selectKrogerPrice(rice, byVolume)).toBe(Math.round((300 * 900) / (946.353 * 0.85)))
+  })
+
+  it('reads plain ounces on a liquid as fluid ounces', () => {
+    const broth = item({ id: 'broth', unit: 'ml', packageSize: 946, packageLabel: '32 fl oz' })
+    const products: KrogerProduct[] = [{ productId: 'b', items: [{ size: '32 oz', soldBy: 'UNIT', price: { regular: 2.49 } }] }]
+    // 32 oz ≈ 907 ml, scaled to the 946 ml package: $2.49 × 946 / 907 = $2.60.
+    expect(selectKrogerPrice(broth, products)).toBe(260)
+  })
+
+  it('searches the plain name when the specific term finds nothing', () => {
+    expect(searchTerms(item({ name: 'Large eggs', searchTerm: 'large eggs dozen' }))).toEqual(['large eggs dozen', 'large eggs', 'eggs'])
   })
 
   it('chooses the Kroger location nearest the store', () => {
