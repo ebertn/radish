@@ -1437,6 +1437,34 @@ img {
 .theme-card {
   margin: 19px 3px 0;
 }
+.icon-picker {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.icon-picker button {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--hair);
+  transition: box-shadow 0.15s;
+}
+.icon-picker button[aria-checked='true'] {
+  box-shadow: 0 0 0 2.5px var(--ink);
+}
+.icon-picker img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.icon-picker-note {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label);
+}
 .dark-btn {
   display: flex;
   align-items: center;

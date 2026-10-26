@@ -1,3 +1,4 @@
+import { DEFAULT_APP_ICON, type AppIcon } from './appIcon'
 import { useSyncExternalStore } from 'react'
 import type { CatalogItem, IsoDate, ItemId, Recipe, RecipeId, Settings, Store, WeekPlan, Weekday } from '../../shared/domain'
 
@@ -55,6 +56,7 @@ export type Theme = 'halloween' | 'light' | 'dark'
 export interface Persisted {
   settings: Settings
   theme: Theme
+  appIcon: AppIcon // home-screen and tab icon
   plans: Record<IsoDate, PlanRecord>
   removedDays: Record<IsoDate, Weekday[]> // nights dropped from one week with "Remove"
   excluded: Record<IsoDate, RecipeId[]> // recipes swapped out of a week
@@ -85,6 +87,7 @@ export function emptyPersisted(): Persisted {
   return {
     settings: DEFAULT_SETTINGS,
     theme: 'halloween',
+    appIcon: DEFAULT_APP_ICON,
     plans: {},
     removedDays: {},
     excluded: {},

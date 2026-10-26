@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Segmented } from '../components/Controls'
 import { ArrowRight, BookmarkIcon, ChatIcon, ChevronRight, HistoryIcon, PeopleIcon, PlaneIcon, SparklesIcon, TicketIcon, VerifiedIcon } from '../components/Icons'
 import { toast } from '../components/Toast'
+import { APP_ICONS } from '../appIcon'
 import { monthDay } from '../dates'
 import { openSheet, push, setTab } from '../nav'
 import { setState, useApp, type RecipeRef, type Theme } from '../state'
@@ -32,6 +33,7 @@ export function You() {
   const cooked = useApp((s) => s.cooked)
   const code = useApp((s) => s.creatorCode)
   const theme = useApp((s) => s.theme)
+  const appIcon = useApp((s) => s.appIcon)
 
   return (
     <section className="screen you">
@@ -59,6 +61,18 @@ export function You() {
         <section className="card theme-card">
           <div className="label">Theme</div>
           <Segmented options={THEMES} value={theme} onChange={(t) => setState({ theme: t })} />
+        </section>
+
+        <section className="card theme-card">
+          <div className="label">App icon</div>
+          <div className="icon-picker" role="radiogroup" aria-label="App icon">
+            {APP_ICONS.map((i) => (
+              <button key={i.id} type="button" role="radio" aria-checked={appIcon === i.id} aria-label={i.label} onClick={() => setState({ appIcon: i.id })}>
+                <img src={`/icons/${i.id}/icon-192.png`} alt="" draggable={false} />
+              </button>
+            ))}
+          </div>
+          <p className="icon-picker-note">Shown in the browser tab now. On your home screen, it applies the next time you add TapCook.</p>
         </section>
 
         <h2 className="list-title">Account</h2>

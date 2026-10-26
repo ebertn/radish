@@ -13,6 +13,7 @@ import { Plan } from './screens/Plan'
 import { RecipeScreen } from './screens/Recipe'
 import { Sheets } from './screens/Sheets'
 import { You } from './screens/You'
+import { applyAppIcon } from './appIcon'
 import { applyTheme, useApp } from './state'
 
 const WEEKS = weekStarts()
@@ -27,6 +28,8 @@ export function App() {
   const theme = useApp((s) => s.theme)
 
   useLayoutEffect(() => applyTheme(theme), [theme])
+  const appIcon = useApp((s) => s.appIcon)
+  useLayoutEffect(() => applyAppIcon(appIcon), [appIcon])
 
   useEffect(ensureCatalog, [])
   useEffect(() => ensureStores(zip), [zip])
