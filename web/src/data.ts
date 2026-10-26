@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { IsoDate, PlanRequest, Recipe, RecipeId, Settings, Weekday } from '../../shared/domain'
-import { getCatalog, getRecipe, getStores, postPlan } from './api'
+import type { IsoDate, PlanRequest, Recipe, RecipeId, Settings, SwapOption, Weekday } from '../../shared/domain'
+import { getCatalog, getRecipe, getStores, postPlan, postSwapOptions } from './api'
 import { daysBetween, todayIso } from './dates'
 import { getState, setState, toggleIn, useApp, type PlanRecord, type State } from './state'
 
@@ -60,7 +60,8 @@ export function ownedKey(owned: string[]): string {
 export type PlanMode =
   | { kind: 'full' } // settings changed or first view
   | { kind: 'keepAll' } // pantry changed: same dinners, re-priced list
-  | { kind: 'swap'; day: Weekday }
+  | { kind: 'swap'; day: Weekday } // planner picks the replacement
+  | { kind: 'pick'; day: Weekday; recipeId: RecipeId } // user picked it from the swap sheet
   | { kind: 'remove'; day: Weekday }
   | { kind: 'fresh' } // "Want a completely new week?"
 
@@ -78,19 +79,19 @@ function nearbyDinners(plans: State['plans'], weekStart: IsoDate): RecipeId[] {
     .flatMap(([, rec]) => rec?.plan.dinners.map((d) => d.recipeId) ?? [])
 }
 
-export async function planWeek(weekStart: IsoDate, mode: PlanMode): Promise<void> {
-  const s = getState()
-  if (!canPlan(s)) return
+// The request a mode sends, plus the removed nights and excluded recipes it leaves behind for the week.
+function requestFor(s: State, weekStart: IsoDate, mode: PlanMode): { body: PlanRequest; removed: Weekday[]; excluded: RecipeId[] } {
   const current = s.plans[weekStart]?.plan
   let removed = s.removedDays[weekStart] ?? []
   let excluded = s.excluded[weekStart] ?? []
   let keep: PlanRequest['keep'] = []
 
   if (mode.kind === 'keepAll' && current) keep = current.dinners.map((d) => ({ day: d.day, recipeId: d.recipeId }))
-  if ((mode.kind === 'swap' || mode.kind === 'remove') && current) {
+  if ((mode.kind === 'swap' || mode.kind === 'pick' || mode.kind === 'remove') && current) {
     keep = current.dinners.filter((d) => d.day !== mode.day).map((d) => ({ day: d.day, recipeId: d.recipeId }))
     const out = current.dinners.find((d) => d.day === mode.day)
-    if (mode.kind === 'swap' && out) excluded = [...new Set([...excluded, out.recipeId])]
+    if (mode.kind !== 'remove' && out) excluded = [...new Set([...excluded, out.recipeId])]
+    if (mode.kind === 'pick') keep.push({ day: mode.day, recipeId: mode.recipeId })
     if (mode.kind === 'remove') removed = [...new Set([...removed, mode.day])]
   }
   if (mode.kind === 'fresh') {
@@ -98,6 +99,31 @@ export async function planWeek(weekStart: IsoDate, mode: PlanMode): Promise<void
     excluded = current ? current.dinners.map((d) => d.recipeId) : []
   }
   if (mode.kind === 'full') removed = removed.filter((d) => s.settings.nights.includes(d))
+
+  const body: PlanRequest = {
+    settings: { ...s.settings, nights: s.settings.nights.filter((d) => !removed.includes(d)) },
+    weekStart,
+    owned: s.owned,
+    keep,
+    exclude: [...new Set([...excluded, ...nearbyDinners(s.plans, weekStart)])],
+  }
+  return { body, removed, excluded }
+}
+
+// Candidates to replace one night, asked with exactly the request a planner-picked swap would send.
+export async function swapOptions(weekStart: IsoDate, day: Weekday): Promise<SwapOption[]> {
+  const s = getState()
+  const out = s.plans[weekStart]?.plan.dinners.find((d) => d.day === day)
+  if (!canPlan(s) || !out) return []
+  const { body } = requestFor(s, weekStart, { kind: 'swap', day })
+  return postSwapOptions({ ...body, day, replacing: out.recipeId })
+}
+
+export async function planWeek(weekStart: IsoDate, mode: PlanMode): Promise<void> {
+  const s = getState()
+  if (!canPlan(s)) return
+  const current = s.plans[weekStart]?.plan
+  const { body, removed, excluded } = requestFor(s, weekStart, mode)
 
   const seq = (sequence[weekStart] ?? 0) + 1
   sequence[weekStart] = seq
@@ -107,13 +133,6 @@ export async function planWeek(weekStart: IsoDate, mode: PlanMode): Promise<void
     excluded: { ...st.excluded, [weekStart]: excluded },
   }))
 
-  const body: PlanRequest = {
-    settings: { ...s.settings, nights: s.settings.nights.filter((d) => !removed.includes(d)) },
-    weekStart,
-    owned: s.owned,
-    keep,
-    exclude: [...new Set([...excluded, ...nearbyDinners(s.plans, weekStart)])],
-  }
   try {
     const plan = await postPlan(body)
     if (sequence[weekStart] !== seq) return

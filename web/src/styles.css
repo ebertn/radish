@@ -2048,6 +2048,70 @@ html[data-theme='dark'] .ing-grid {
   font-size: 17px;
   font-weight: 500;
 }
+.swap-heading {
+  margin: 14px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--label);
+}
+.swap-status {
+  margin: 6px 0 4px;
+}
+.swap-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--hair);
+}
+.swap-list li:last-child .swap-option {
+  border-bottom: 0;
+}
+.swap-option:active {
+  opacity: 0.6;
+}
+.swap-option img {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.swap-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+.swap-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--ink);
+}
+.swap-meta,
+.swap-effect {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--muted);
+}
+.swap-effect {
+  display: block;
+  color: var(--label);
+}
+.swap-surprise {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
 .menu-list {
   display: flex;
   flex-direction: column;

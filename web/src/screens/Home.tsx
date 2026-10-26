@@ -90,7 +90,7 @@ function SkeletonRows() {
 }
 
 export function swapDinner(weekStart: IsoDate, d: PlannedDinner) {
-  void planWeek(weekStart, { kind: 'swap', day: d.day })
+  openSheet('swap', { weekStart, day: d.day })
 }
 
 export function removeDinner(weekStart: IsoDate, d: PlannedDinner) {

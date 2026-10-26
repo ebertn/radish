@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogItem, ItemId, PlanRequest, PriceQuote, Recipe, Settings } from '../shared/domain.ts'
-import { planWeek } from './planner.ts'
+import { planWeek, swapOptions } from './planner.ts'
 
 const item = (id: string, over: Partial<CatalogItem> = {}): CatalogItem => ({
   id,
@@ -227,3 +227,47 @@ describe('planWeek', () => {
     expect(new Set([ids(a).join(), ...weeks]).size).toBeGreaterThan(1)
   })
 })
+
+describe('swapOptions', () => {
+  // Mon and Tue are kept and buy rice and chicken; Wed's current dinner uses only those, so a fit swap can too.
+  const items = [item('rice'), item('chicken', { aisle: 'Meat & seafood', diet: 'meat' }), ...['beans', 'corn', 'tortillas', 'cotija', 'lentils', 'ghee', 'spinach', 'naan', 'lemon'].map((id) => item(id))]
+  const recipes = [
+    recipe('mon', { rice: 25, chicken: 25 }, { cuisine: 'Chinese' }),
+    recipe('tue', { rice: 25, chicken: 25 }, { cuisine: 'Thai' }),
+    recipe('wed', { rice: 25, chicken: 25 }, { cuisine: 'Korean' }),
+    recipe('reuse', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.5 }),
+    recipe('reuse2', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.3 }),
+    recipe('reuse3', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.3 }),
+    recipe('tacos', { beans: 25, corn: 25, tortillas: 25, cotija: 25 }, { cuisine: 'Mexican', rating: 5 }),
+    recipe('dal', { lentils: 25, ghee: 25, spinach: 25, naan: 25 }, { cuisine: 'Indian', rating: 5 }),
+    recipe('lemony', { rice: 25, lemon: 25 }, { cuisine: 'Korean', rating: 4.2 }),
+  ]
+  const options = swapOptions(
+    {
+      request: { weekStart: '2026-10-26', owned: [], settings: settings({ nights: [0, 1, 2] }), keep: [{ day: 0, recipeId: 'mon' }, { day: 1, recipeId: 'tue' }], exclude: ['wed'] },
+      recipes,
+      catalog: new Map(items.map((i) => [i.id, i])),
+      prices: new Map(items.map((i) => [i.id, { itemId: i.id, price: i.basePrice, source: 'estimate' as const }])),
+      storeId: 'osm:node/1',
+    },
+    2,
+    'wed',
+  )
+  const byKind = (k: string) => options.filter((o) => o.kind === k)
+
+  it('leads with the option that keeps the grocery list unchanged, even over higher-rated dinners', () => {
+    expect(byKind('fit')[0]).toMatchObject({ recipeId: 'reuse', adds: [], drops: [], totalDelta: 0 })
+  })
+
+  it('offers different ideas that bring new groceries and differ from each other', () => {
+    const different = byKind('different')
+    expect(different.map((o) => o.recipeId).sort()).toEqual(['dal', 'tacos'])
+    expect(different.every((o) => o.adds.length >= 3 && o.totalDelta > 0)).toBe(true)
+  })
+
+  it('never suggests the dinner being replaced or a night already kept', () => {
+    expect(options.map((o) => o.recipeId)).not.toContain('wed')
+    expect(options.map((o) => o.recipeId)).not.toContain('mon')
+  })
+})
+

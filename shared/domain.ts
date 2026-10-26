@@ -214,9 +214,31 @@ export interface PlanRequest {
   exclude?: RecipeId[] // never pick these (swap excludes the one being replaced)
 }
 
+// Asks for alternatives to one night's dinner; keep and exclude are filled the way a swap fills them.
+export interface SwapRequest extends PlanRequest {
+  day: Weekday
+  replacing: RecipeId
+}
+
+// 'fit' options reuse what the list already holds; 'different' ones change cuisine and main ingredient.
+export interface SwapOption {
+  kind: 'fit' | 'different'
+  recipeId: RecipeId
+  title: string
+  image: string
+  cuisine: string
+  totalMinutes: number
+  rating: number
+  costPerServing: Cents
+  totalDelta: Cents // change to the week's grocery total if this replaces the current dinner
+  adds: string[] // grocery lines this swap puts on the list
+  drops: string[] // grocery lines it takes off
+}
+
 export interface Api {
   'GET /api/stores?zip=': Store[]
   'GET /api/catalog': CatalogItem[]
   'GET /api/recipes/:id': Recipe
   'POST /api/plan': WeekPlan // body: PlanRequest
+  'POST /api/swap-options': SwapOption[] // body: SwapRequest
 }

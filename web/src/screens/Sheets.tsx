@@ -1,12 +1,12 @@
-import { useRef, useState } from 'react'
-import type { IsoDate, Weekday } from '../../../shared/domain'
+import { useEffect, useRef, useState } from 'react'
+import type { IsoDate, SwapOption, Weekday } from '../../../shared/domain'
 import { Stepper } from '../components/Controls'
-import { CheckIcon, LinkOutIcon, SearchIcon } from '../components/Icons'
+import { CheckIcon, LinkOutIcon, SearchIcon, SwapIcon, TimerIcon } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { toast } from '../components/Toast'
-import { planWeek, toggleFavorite, useRecipe } from '../data'
+import { planWeek, swapOptions, toggleFavorite, useRecipe } from '../data'
 import { DAY_NAMES, monthDay, todayIso } from '../dates'
-import { money } from '../format'
+import { minutes, money, plural } from '../format'
 import { back, push, useNav } from '../nav'
 import { setState, updateSettings, useApp } from '../state'
 import { listText, useStore } from './Grocery'
@@ -32,6 +32,7 @@ export function Sheets() {
   return (
     <>
       <DinnerMenuSheet />
+      <SwapSheet />
       <NewWeekSheet />
       <ShoppingDaySheet />
       <StorePickerSheet />
@@ -63,7 +64,7 @@ function DinnerMenuSheet() {
           <button type="button" onClick={then(() => setTimeout(() => push({ kind: 'recipe', id: dinner.recipeId, weekStart: data.weekStart, day: dinner.day }), 50))}>
             Open recipe
           </button>
-          <button type="button" onClick={then(() => swapDinner(data.weekStart, dinner))}>Swap for something else</button>
+          <button type="button" onClick={then(() => setTimeout(() => swapDinner(data.weekStart, dinner), 50))}>Swap for something else</button>
           <button type="button" disabled={!recipe} onClick={then(() => recipe && toggleFavorite(recipe))}>
             {favorite ? 'Remove from favorites' : 'Save to favorites'}
           </button>
@@ -74,6 +75,88 @@ function DinnerMenuSheet() {
       )}
     </Sheet>
   )
+}
+
+type SwapLoad = { key: string; options: SwapOption[] | null; error: string | null }
+
+function SwapSheet() {
+  const data = useSheetData<{ weekStart: IsoDate; day: Weekday }>('swap')
+  const open = useNav((n) => n.overlays.some((o) => o.kind === 'sheet' && o.id === 'swap'))
+  const dinner = useApp((s) => (data ? s.plans[data.weekStart]?.plan.dinners.find((d) => d.day === data.day) : undefined))
+  const key = data && dinner ? `${data.weekStart}:${data.day}:${dinner.recipeId}` : ''
+  const [load, setLoad] = useState<SwapLoad>({ key: '', options: null, error: null })
+
+  useEffect(() => {
+    if (!open || !data || !key) return
+    let live = true
+    setLoad({ key, options: null, error: null })
+    swapOptions(data.weekStart, data.day).then(
+      (options) => live && setLoad({ key, options, error: null }),
+      (err) => live && setLoad({ key, options: null, error: err instanceof Error ? err.message : 'Couldn’t load ideas' }),
+    )
+    return () => {
+      live = false
+    }
+  }, [open, key]) // key covers the week, the night and the dinner being replaced
+
+  const choose = (run: () => void) => {
+    back()
+    run()
+  }
+  const options = load.key === key ? load.options : null
+  const group = (kind: SwapOption['kind'], heading: string) => {
+    const list = options?.filter((o) => o.kind === kind) ?? []
+    if (!list.length || !data) return null
+    return (
+      <>
+        <h3 className="swap-heading">{heading}</h3>
+        <ul className="swap-list">
+          {list.map((o) => (
+            <li key={o.recipeId}>
+              <button type="button" className="swap-option" onClick={() => choose(() => void planWeek(data.weekStart, { kind: 'pick', day: data.day, recipeId: o.recipeId }))}>
+                <img src={o.image} alt="" loading="lazy" draggable={false} />
+                <span className="swap-body">
+                  <span className="swap-title">{o.title}</span>
+                  <span className="swap-meta">
+                    <TimerIcon size={13} /> {minutes(o.totalMinutes)} · {money(o.costPerServing)}/serving{o.cuisine ? ` · ${o.cuisine}` : ''}
+                  </span>
+                  <span className="swap-effect">{listEffect(o)}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </>
+    )
+  }
+
+  return (
+    <Sheet id="swap" title={dinner ? `Swap ${DAY_NAMES[dinner.day]} · ${dinner.title}` : ''}>
+      {data && dinner && (
+        <>
+          {!options && !load.error && load.key === key && <p className="sheet-text swap-status">Finding dinners that fit your list…</p>}
+          {load.error && load.key === key && <p className="sheet-text swap-status">{load.error}</p>}
+          {options && !options.length && <p className="sheet-text swap-status">No other dinners fit your settings for this night.</p>}
+          {group('fit', 'Works with your list')}
+          {group('different', 'Something different')}
+          <div className="sheet-actions">
+            <button type="button" className="plain-btn swap-surprise" onClick={() => choose(() => void planWeek(data.weekStart, { kind: 'swap', day: data.day }))}>
+              <SwapIcon size={17} /> Just pick one for me
+            </button>
+          </div>
+        </>
+      )}
+    </Sheet>
+  )
+}
+
+// "$2.10 less · Uses what you're buying" or "$1.40 more · + Shiitake mushrooms +1 · 3 fewer items"
+function listEffect(o: SwapOption): string {
+  const parts: string[] = []
+  if (Math.abs(o.totalDelta) >= 50) parts.push(`${money(Math.abs(o.totalDelta))} ${o.totalDelta < 0 ? 'less' : 'more'}`)
+  parts.push(o.adds.length ? `+ ${o.adds[0]}${o.adds.length > 1 ? ` +${o.adds.length - 1}` : ''}` : 'Uses what you’re buying')
+  if (o.drops.length) parts.push(plural(o.drops.length, 'fewer item', 'fewer items'))
+  return parts.join(' · ')
 }
 
 function NewWeekSheet() {

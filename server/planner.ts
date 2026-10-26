@@ -14,6 +14,7 @@ import type {
   Recipe,
   RecipeId,
   Settings,
+  SwapOption,
   WeekPlan,
   Weekday,
 } from '../shared/domain.ts'
@@ -146,8 +147,9 @@ export function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-export function planWeek(input: PlanInput): WeekPlan {
-  const { request, recipes, catalog, prices, storeId } = input
+// Everything planWeek and swapOptions share: the candidate pool, kept nights, item tables and the objective.
+function setupWeek(input: PlanInput) {
+  const { request, recipes, catalog, prices } = input
   const { settings, weekStart } = request
   const people = Math.max(1, settings.people)
   const owned = new Set(request.owned)
@@ -311,6 +313,13 @@ export function planWeek(input: PlanInput): WeekPlan {
     return sc
   }
 
+  return { settings, weekStart, people, owned, nights, rng, byId, items, isOwned, cands, keptPrepared, freeSlots, prepare, score, slotRecipe }
+}
+
+export function planWeek(input: PlanInput): WeekPlan {
+  const { catalog, prices, storeId } = input
+  const { weekStart, people, owned, nights, rng, cands, freeSlots, score, slotRecipe } = setupWeek(input)
+
   // ---------- Search ----------
 
   const inPlan = new Uint8Array(cands.length)
@@ -397,6 +406,76 @@ export function planWeek(input: PlanInput): WeekPlan {
     if (p) chosen.push({ day, p })
   })
   return buildPlan(chosen.map(({ day, p }) => ({ day, recipe: p.recipe })), { weekStart, storeId, people, owned, catalog, prices })
+}
+
+// ---------- Swap options ----------
+
+const FIT_OPTIONS = 3
+const DIFFERENT_OPTIONS = 2
+const CHURN_COST = 300 // cents-equivalent per grocery line a swap adds or drops
+const DIFFERENT_MIN_ADDS = 3 // a "different" idea brings at least this many new lines to the list
+
+// Ranks replacements for one night with the planner's own objective. 'fit' options trade a little score
+// for keeping the grocery list as it is; 'different' ones leave the current dinner's cuisine and main
+// ingredient behind, even when that reshapes the list.
+export function swapOptions(input: PlanInput, day: Weekday, replacing: RecipeId): SwapOption[] {
+  const w = setupWeek(input)
+  const slot = w.nights.indexOf(day)
+  if (slot < 0 || w.keptPrepared.has(day)) return []
+  const old = w.byId.get(replacing)
+  const oldP = old ? w.prepare(old) : null
+
+  // A recipe's lines on the list: every item except staples the user already owns.
+  const lines = (p: Prepared) => p.items.filter((i) => !(w.items[i]!.staple && w.owned.has(w.items[i]!.id)))
+  const others = new Set([...w.keptPrepared.values()].flatMap(lines))
+  const before = new Set([...others, ...(oldP ? lines(oldP) : [])])
+  const plan = new Int32Array(w.nights.length).fill(-1)
+  const ranked = w.cands.map((p, c) => {
+    plan[slot] = c
+    const after = new Set([...others, ...lines(p)])
+    let adds = 0
+    let drops = 0
+    for (const i of after) if (!before.has(i)) adds++
+    for (const i of before) if (!after.has(i)) drops++
+    return { p, score: w.score(plan), churn: adds + drops, adds }
+  })
+
+  const fit = [...ranked].sort((a, b) => b.score - CHURN_COST * b.churn - (a.score - CHURN_COST * a.churn)).slice(0, FIT_OPTIONS)
+  const proteinId = (p: Prepared | null) => (p && p.protein >= 0 ? w.items[p.protein]!.id : null)
+  const differs = (p: Prepared) =>
+    (!oldP || oldP.cuisine < 0 || p.cuisine !== oldP.cuisine) && (proteinId(p) === null || proteinId(p) !== proteinId(oldP))
+  const rest = ranked.filter((r) => !fit.includes(r)).sort((a, b) => b.score - a.score)
+  const different: typeof ranked = []
+  for (const r of rest) {
+    if (different.length >= DIFFERENT_OPTIONS) break
+    if (r.adds < DIFFERENT_MIN_ADDS || !differs(r.p)) continue
+    // Two "different" ideas should differ from each other too.
+    if (different.some((d) => d.p.cuisine === r.p.cuisine || proteinId(d.p) === proteinId(r.p))) continue
+    different.push(r)
+  }
+
+  const ctx = { weekStart: w.weekStart, storeId: input.storeId, people: w.people, owned: w.owned, catalog: input.catalog, prices: input.prices }
+  const kept = [...w.keptPrepared].map(([d, p]) => ({ day: d, recipe: p.recipe }))
+  const base = buildPlan(old ? [...kept, { day, recipe: old }] : kept, ctx)
+  const baseLines = new Set(base.list.map((l) => l.itemId))
+  const option = (kind: SwapOption['kind'], recipe: Recipe): SwapOption => {
+    const next = buildPlan([...kept, { day, recipe }], ctx)
+    const nextLines = new Set(next.list.map((l) => l.itemId))
+    return {
+      kind,
+      recipeId: recipe.id,
+      title: recipe.title,
+      image: recipe.image,
+      cuisine: recipe.cuisine,
+      totalMinutes: recipe.totalMinutes,
+      rating: recipe.rating,
+      costPerServing: next.dinners.find((d) => d.day === day)!.costPerServing,
+      totalDelta: next.total - base.total,
+      adds: next.list.filter((l) => !baseLines.has(l.itemId)).map((l) => l.name),
+      drops: base.list.filter((l) => !nextLines.has(l.itemId)).map((l) => l.name),
+    }
+  }
+  return [...fit.map((r) => option('fit', r.p.recipe)), ...different.map((r) => option('different', r.p.recipe))]
 }
 
 function packagesFor(qty: number, packageSize: number): number {

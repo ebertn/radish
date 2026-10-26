@@ -9,6 +9,8 @@ import type {
   ListLine,
   Phase,
   PlanRequest,
+  SwapOption,
+  SwapRequest,
   PlannedDinner,
   Recipe,
   RecipeId,
@@ -521,6 +523,32 @@ export async function fixturePlan(req: PlanRequest): Promise<WeekPlan> {
   const total = list.reduce((sum, l) => sum + l.price, 0)
   const reuse = [...need].filter(([, v]) => v.usedBy.length > 1).map(([itemId, v]) => ({ itemId, recipeIds: v.usedBy }))
   return { weekStart: req.weekStart, storeId: store.id, dinners, list, total, leftovers, reuse }
+}
+
+// Every unused fixture recipe, priced by re-planning the week with it; the first three count as fits.
+export async function fixtureSwapOptions(req: SwapRequest): Promise<SwapOption[]> {
+  const base = await fixturePlan(req.keep ? { ...req, keep: [...req.keep, { day: req.day, recipeId: req.replacing }] } : req)
+  const taken = new Set([...(req.keep ?? []).map((k) => k.recipeId), ...(req.exclude ?? []), req.replacing])
+  const ids = SEEDS.map((s) => s.id).filter((id) => !taken.has(id)).slice(0, 5)
+  const plans = await Promise.all(ids.map((id) => fixturePlan({ ...req, keep: [...(req.keep ?? []), { day: req.day, recipeId: id }] })))
+  return ids.map((id, i) => {
+    const r = RECIPES.get(id)!
+    const plan = plans[i]!
+    const names = (p: WeekPlan) => new Set(p.list.map((l) => l.name))
+    return {
+      kind: i < 3 ? 'fit' : 'different',
+      recipeId: id,
+      title: r.title,
+      image: r.image,
+      cuisine: r.cuisine,
+      totalMinutes: r.totalMinutes,
+      rating: r.rating,
+      costPerServing: plan.dinners.find((d) => d.day === req.day)?.costPerServing ?? 0,
+      totalDelta: plan.total - base.total,
+      adds: [...names(plan)].filter((n) => !names(base).has(n)),
+      drops: [...names(base)].filter((n) => !names(plan).has(n)),
+    }
+  })
 }
 
 // ---------- Seed state matching the mockups ----------

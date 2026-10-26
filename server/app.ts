@@ -16,11 +16,12 @@ import type {
   RecipeId,
   Settings,
   Store,
+  SwapRequest,
   Weekday,
 } from '../shared/domain.ts'
 import { parseDocKey } from '../shared/sync.ts'
 import { type Accounts, openAccounts } from './accounts.ts'
-import { planWeek } from './planner.ts'
+import { type PlanInput, planWeek, swapOptions } from './planner.ts'
 import { catalog } from './catalog.ts'
 import { canQuoteLive, quotePrices } from './prices.ts'
 import { findStores, publicStore, StoreLookupError, type StoreRecord, updateCachedStore } from './stores.ts'
@@ -109,6 +110,12 @@ export function parsePlanRequest(v: unknown): PlanRequest {
   return req
 }
 
+export function parseSwapRequest(v: unknown): SwapRequest {
+  const req = parsePlanRequest(v)
+  const body = v as Record<string, unknown>
+  return { ...req, day: weekday(body.day, 'day'), replacing: str(body.replacing, 'replacing') }
+}
+
 const MAX_DOC_BYTES = 512 * 1024
 
 function docKey(v: unknown): string {
@@ -162,20 +169,31 @@ export function createApp(deps: Deps): Hono {
     return recipe ? c.json(recipe) : c.json({ error: `No recipe ${id}` }, 404)
   })
 
-  app.post('/api/plan', async (c) => {
-    const body = await c.req.json().catch(() => fail('body must be JSON'))
-    const request = parsePlanRequest(body)
+  // The store, its prices and the corpus a plan request needs; null when the store isn't near the ZIP.
+  const planInput = async (request: PlanRequest): Promise<PlanInput | null> => {
     const { zip, storeId } = request.settings
     const stores = await deps.findStores(zip)
     const store = storeId === null ? stores[0] : stores.find((s) => s.id === storeId)
-    if (!store) return c.json({ error: storeId ? `Store ${storeId} is not near ${zip}` : `No stores near ${zip}` }, 404)
+    if (!store) return null
     const [items, recipes] = await Promise.all([deps.catalog(), deps.recipes()])
     const before = store.priceSource
     const reference = deps.canQuoteLive ? stores.find(deps.canQuoteLive) : undefined
     const prices = await deps.quotePrices(store, items, reference)
     if (store.priceSource !== before) await deps.saveStore?.(zip, store)
-    const catalog = new Map(items.map((i) => [i.id, i]))
-    return c.json(planWeek({ request, recipes, catalog, prices, storeId: store.id }))
+    return { request, recipes, catalog: new Map(items.map((i) => [i.id, i])), prices, storeId: store.id }
+  }
+  const noStore = (s: Settings) => (s.storeId ? `Store ${s.storeId} is not near ${s.zip}` : `No stores near ${s.zip}`)
+
+  app.post('/api/plan', async (c) => {
+    const request = parsePlanRequest(await c.req.json().catch(() => fail('body must be JSON')))
+    const input = await planInput(request)
+    return input ? c.json(planWeek(input)) : c.json({ error: noStore(request.settings) }, 404)
+  })
+
+  app.post('/api/swap-options', async (c) => {
+    const request = parseSwapRequest(await c.req.json().catch(() => fail('body must be JSON')))
+    const input = await planInput(request)
+    return input ? c.json(swapOptions(input, request.day, request.replacing)) : c.json({ error: noStore(request.settings) }, 404)
   })
 
   // One household account shared by every browser that can reach the app; its bearer token stands in for

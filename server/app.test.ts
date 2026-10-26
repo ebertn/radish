@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CatalogItem, PlanRequest, Recipe, WeekPlan } from '../shared/domain.ts'
+import type { CatalogItem, PlanRequest, Recipe, SwapOption, WeekPlan } from '../shared/domain.ts'
 import { openAccounts } from './accounts.ts'
 import { createApp } from './app.ts'
 import { quotePrices } from './prices.ts'
@@ -119,6 +119,17 @@ describe('api', () => {
   it('uses the nearest store when none is chosen, and 404s for an unknown one', async () => {
     expect(((await (await post(body({ storeId: null }))).json()) as WeekPlan).storeId).toBe('osm:node/1')
     expect((await post(body({ storeId: 'osm:node/999' }))).status).toBe(404)
+  })
+
+  it('suggests swaps for one night, priced at the store, and requires the night and the dinner it replaces', async () => {
+    const swap = (b: unknown) => app.request('/api/swap-options', { method: 'POST', body: JSON.stringify(b), headers: { 'Content-Type': 'application/json' } })
+    const res = await swap({ ...body(), keep: [{ day: 0, recipeId: '1' }], exclude: ['2'], day: 1, replacing: '2' })
+    expect(res.status).toBe(200)
+    const options = (await res.json()) as SwapOption[]
+    expect(options.map((o) => o.recipeId)).toEqual(['3'])
+    expect(options[0]).toMatchObject({ kind: 'fit', adds: [], drops: [], totalDelta: 0 })
+    expect((await swap({ ...body(), replacing: '2' })).status).toBe(400)
+    expect((await swap({ ...body(), day: 1 })).status).toBe(400)
   })
 
   it('rejects malformed requests', async () => {

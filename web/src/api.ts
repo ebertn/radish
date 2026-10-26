@@ -1,4 +1,4 @@
-import type { CatalogItem, PlanRequest, Recipe, RecipeId, Store, WeekPlan } from '../../shared/domain'
+import type { CatalogItem, PlanRequest, Recipe, RecipeId, Store, SwapOption, SwapRequest, WeekPlan } from '../../shared/domain'
 
 export const USE_FIXTURES = import.meta.env.VITE_FIXTURES === '1'
 
@@ -37,4 +37,9 @@ export async function getRecipe(id: RecipeId): Promise<Recipe> {
 export async function postPlan(body: PlanRequest): Promise<WeekPlan> {
   if (USE_FIXTURES) return (await fixtures()).fixturePlan(body)
   return request<WeekPlan>('/api/plan', { method: 'POST', body: JSON.stringify(body) })
+}
+
+export async function postSwapOptions(body: SwapRequest): Promise<SwapOption[]> {
+  if (USE_FIXTURES) return (await fixtures()).fixtureSwapOptions(body)
+  return request<SwapOption[]>('/api/swap-options', { method: 'POST', body: JSON.stringify(body) })
 }
