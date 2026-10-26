@@ -58,6 +58,8 @@ export interface CatalogItem {
   staple: boolean // lives in Kitchen's pantry list; bought once, lasts many weeks
   imageName: string // TheMealDB ingredient image name: themealdb.com/images/ingredients/<imageName>.png
   searchTerm: string // query sent to a live price API (Kroger product search)
+  gPerMl?: number // density, when recipes measure a gram-based item by volume (quinoa by the cup)
+  gPerCount?: number // weight of one piece, when recipes count a gram-based item ("2 carrots")
 }
 
 // ---------- Recipes ----------
@@ -68,9 +70,13 @@ export type Level = 'Easy' | 'Moderate' | 'Involved'
 
 export interface RecipeIngredient {
   raw: string // NYT line, kept for fidelity
-  display: { amount: string; name: string } // "¼ cup plus 2 tbsp", "Quinoa" (per 1 serving)
+  name: string // "Chicken breasts, boneless"
+  // Kitchen amount for ONE serving in the recipe's own unit, for display.
+  // The UI scales it and renders it with shared/quantity.ts ("¼ cup plus 2 tbsp", "2¼ tsp").
+  amount: number | null // null = "to taste" / unquantified
+  unit: string // "cup", "tbsp", "oz", "clove", "" for bare counts
   itemId: ItemId | null // null = unmatched; costed at 0, still shown
-  qtyPerServing: number // in the item's base unit; 0 when "to taste"
+  qtyPerServing: number // in the catalog item's base unit, for costing; 0 when unquantified
 }
 
 export interface Step {
