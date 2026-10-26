@@ -388,6 +388,16 @@ img {
   scroll-padding: 0 var(--pad);
   overscroll-behavior-x: contain;
 }
+.week-chips {
+  /* Room under the chips so the list doesn't scroll right up against them. */
+  padding-bottom: 12px;
+}
+/* Lists fade out as they scroll under the chips instead of cutting off at a hard edge. */
+.home .week-pager,
+.plan .week-pager {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
+}
 .week-chips::-webkit-scrollbar {
   display: none;
 }
