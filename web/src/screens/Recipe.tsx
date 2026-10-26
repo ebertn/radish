@@ -54,7 +54,6 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
     }
     return null
   })
-  const storeName = useApp((s) => Object.values(s.stores).flat().find((st) => st.id === s.settings.storeId)?.name ?? null)
   const images = useMemo(() => {
     const byId = new Map((catalog ?? []).map((c) => [c.id, c.imageName]))
     const list = recipe.ingredients.map((i) => ({ name: i.name, image: (i.itemId && byId.get(i.itemId)) || titleCase(i.name.split(',')[0]!) }))
@@ -105,11 +104,11 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
           </div>
           <div className="make-thumbs">
             <span className="thumb up">
-              <ThumbUp size={17} />
+              <ThumbUp size={14} />
               {thumbs.up}
             </span>
             <span className="thumb down">
-              <ThumbDown size={17} />
+              <ThumbDown size={14} />
               {thumbs.down}
             </span>
           </div>
@@ -135,8 +134,8 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
             />
           </div>
           <div className="stats-page">
-            <Stat label="Per serving" value={cost !== null ? money(cost) : '—'} sub={storeName ?? undefined} />
-            <Stat label="NYT rating" value={`${recipe.rating.toFixed(1)}★`} sub={`${recipe.ratingCount.toLocaleString('en-US')} ratings`} />
+            <Stat label="Per serving" value={cost !== null ? money(cost) : '—'} />
+            <Stat label="NYT rating" value={`${recipe.rating.toFixed(1)}★ (${compact(recipe.ratingCount)})`} />
             <Stat label="Cuisine" value={recipe.cuisine || 'Home'} />
           </div>
         </SnapPager>
@@ -209,12 +208,15 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
   )
 }
 
-function Stat({ label, value, sub }: { label: React.ReactNode; value: string; sub?: string }) {
+function compact(n: number): string {
+  return n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n)
+}
+
+function Stat({ label, value }: { label: React.ReactNode; value: string }) {
   return (
     <div className="stat">
       <div className="label">{label}</div>
       <div className="stat-value">{value}</div>
-      {sub && <div className="stat-sub">{sub}</div>}
     </div>
   )
 }
