@@ -1,0 +1,278 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { IsoDate, Recipe as RecipeT, Step, Weekday } from '../../../shared/domain'
+import { formatAmount, scaleAmount } from '../../../shared/quantity'
+import { ArrowUp, BookmarkIcon, CheckCircle, ChevronLeft, PencilIcon, QuestionIcon, ShareIcon, ThumbDown, ThumbUp, TimerIcon } from '../components/Icons'
+import { SnapPager } from '../components/SnapPager'
+import { toast } from '../components/Toast'
+import { ensureCatalog, markCooked, toggleFavorite, useRecipe, vote } from '../data'
+import { todayIso } from '../dates'
+import { minutes, money, plural, titleCase } from '../format'
+import { back, openSheet } from '../nav'
+import { useApp } from '../state'
+
+export const ingredientImage = (imageName: string) => `https://www.themealdb.com/images/ingredients/${encodeURIComponent(imageName)}.png`
+
+export function RecipeScreen({ id, weekStart, day }: { id: string; weekStart?: IsoDate; day?: Weekday }) {
+  const recipe = useRecipe(id)
+  const servings = useApp((s) => s.recipeServings[id] ?? s.settings.people)
+  useEffect(ensureCatalog, [])
+
+  return (
+    <div className="recipe">
+      <button type="button" className="back-btn" aria-label="Back" onClick={back}>
+        <ChevronLeft size={22} />
+      </button>
+      <div className="recipe-scroll">
+        {recipe ? <RecipeBody recipe={recipe} servings={servings} weekStart={weekStart} day={day} /> : <RecipeSkeleton />}
+      </div>
+      {recipe && <CookedBar recipe={recipe} />}
+    </div>
+  )
+}
+
+function RecipeSkeleton() {
+  return (
+    <>
+      <div className="hero sk" />
+      <div className="recipe-sheet">
+        <div className="sk sk-line big" style={{ width: '70%', height: 30 }} />
+        <div className="sk sk-line big" style={{ width: '50%', height: 30 }} />
+      </div>
+    </>
+  )
+}
+
+function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; servings: number; weekStart?: IsoDate; day?: Weekday }) {
+  const thumbs = useApp((s) => s.thumbs[recipe.id]) ?? { up: 0, down: 0, mine: 0 }
+  const favorite = useApp((s) => s.favorites.some((f) => f.recipeId === recipe.id))
+  const catalog = useApp((s) => s.catalog)
+  const cost = useApp((s) => {
+    const plans = weekStart ? [s.plans[weekStart]] : Object.values(s.plans)
+    for (const r of plans) {
+      const d = r?.plan.dinners.find((x) => x.recipeId === recipe.id && (day === undefined || x.day === day))
+      if (d) return d.costPerServing
+    }
+    return null
+  })
+  const storeName = useApp((s) => Object.values(s.stores).flat().find((st) => st.id === s.settings.storeId)?.name ?? null)
+  const images = useMemo(() => {
+    const byId = new Map((catalog ?? []).map((c) => [c.id, c.imageName]))
+    const list = recipe.ingredients.map((i) => ({ name: i.name, image: (i.itemId && byId.get(i.itemId)) || titleCase(i.name.split(',')[0]!) }))
+    return list.slice(0, Math.min(9, Math.max(3, Math.floor(list.length / 3) * 3)))
+  }, [catalog, recipe])
+  const stepCount = recipe.phases.reduce((n, p) => n + p.steps.length, 0)
+
+  const share = async () => {
+    const data = { title: recipe.title, text: `${recipe.title} — tonight's dinner`, url: recipe.url }
+    try {
+      if (navigator.share) await navigator.share(data)
+      else {
+        await navigator.clipboard.writeText(recipe.url)
+        toast('Link copied')
+      }
+    } catch {
+      // Share sheet dismissed.
+    }
+  }
+
+  return (
+    <>
+      <div className="hero">
+        <img src={recipe.image} alt="" draggable={false} />
+      </div>
+      <article className="recipe-sheet">
+        <div className="recipe-title-row">
+          <h1 className="recipe-title">{recipe.title}</h1>
+          <div className="recipe-actions">
+            <div className="recipe-icons">
+              <button type="button" aria-label="Share" onClick={share}>
+                <ShareIcon size={26} />
+              </button>
+              <button type="button" aria-label={favorite ? 'Remove from favorites' : 'Save to favorites'} aria-pressed={favorite} className={favorite ? 'on' : ''} onClick={() => toggleFavorite(recipe)}>
+                <BookmarkIcon size={26} filled={favorite} />
+              </button>
+            </div>
+            <button type="button" className="print-link" onClick={() => openSheet('print', { url: recipe.url })}>
+              <ArrowUp size={11} /> Print recipe
+            </button>
+          </div>
+        </div>
+
+        <div className="make-row">
+          <div>
+            <div className="label">Make in</div>
+            <div className="make-time">{minutes(recipe.totalMinutes)}</div>
+          </div>
+          <div className="make-thumbs">
+            <span className="thumb up">
+              <ThumbUp size={17} />
+              {thumbs.up}
+            </span>
+            <span className="thumb down">
+              <ThumbDown size={17} />
+              {thumbs.down}
+            </span>
+          </div>
+          <button type="button" className="serv-pill" onClick={() => openSheet('servings', { id: recipe.id })}>
+            <b>{servings}</b> serv. <PencilIcon size={15} />
+          </button>
+        </div>
+
+        <SnapPager label="Recipe stats" className="stats">
+          <div className="stats-page">
+            <Stat label="Difficulty" value={recipe.difficulty} />
+            <Stat label="Items" value={String(recipe.ingredients.length)} />
+            <Stat
+              label={
+                <>
+                  Cleanup{' '}
+                  <button type="button" className="q-btn" aria-label="About cleanup" onClick={() => toast('Cleanup counts the pans, bowls and boards you’ll wash.')}>
+                    <QuestionIcon size={16} />
+                  </button>
+                </>
+              }
+              value={recipe.cleanup}
+            />
+          </div>
+          <div className="stats-page">
+            <Stat label="Per serving" value={cost !== null ? money(cost) : '—'} sub={storeName ?? undefined} />
+            <Stat label="NYT rating" value={`${recipe.rating.toFixed(1)}★`} sub={`${recipe.ratingCount.toLocaleString('en-US')} ratings`} />
+            <Stat label="Cuisine" value={recipe.cuisine || 'Home'} />
+          </div>
+        </SnapPager>
+
+        <h2 className="caps-heading">Ingredients</h2>
+        <div className="ing-grid">
+          {images.map((i) => (
+            <img key={i.name} src={ingredientImage(i.image)} alt={i.name} loading="lazy" draggable={false} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+          ))}
+        </div>
+        <table className="ing-table">
+          <tbody>
+            {recipe.ingredients.map((i) => (
+              <tr key={i.raw}>
+                <td className="amt">{i.amount === null ? 'to taste' : formatAmount(scaleAmount(i.amount, servings), i.unit)}</td>
+                <td className="name">{titleCase(i.name)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="measure-note">Measurements are for {plural(servings, 'serving')}.</p>
+
+        <div className="directions-head">
+          <h2>Directions</h2>
+          <span className="label">
+            {plural(recipe.phases.length, 'phase')} · {plural(stepCount, 'step')}
+          </span>
+        </div>
+        {recipe.phases.map((p) => (
+          <section key={p.title} className="phase">
+            <header>
+              <h3>{p.title}</h3>
+              <span>{minutes(p.minutes)}</span>
+            </header>
+            <ol>
+              {p.steps.map((s, k) => (
+                <li key={k}>
+                  <span className="step-n">{String(k + 1).padStart(2, '0')}</span>
+                  <div>
+                    <p>
+                      <b>{s.verb}</b> {s.text}
+                    </p>
+                    {s.timer && <TimerChip timer={s.timer} />}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))}
+
+        <div className="rate">
+          <p>
+            Was this recipe good? <span className="new-badge">New</span>
+          </p>
+          <div className="rate-btns">
+            <button type="button" className={thumbs.mine === 1 ? 'on' : ''} aria-pressed={thumbs.mine === 1} aria-label="Thumbs up" onClick={() => vote(recipe.id, 1)}>
+              <ThumbUp size={24} filled={thumbs.mine === 1} /> {thumbs.up}
+            </button>
+            <button type="button" className={thumbs.mine === -1 ? 'on' : ''} aria-pressed={thumbs.mine === -1} aria-label="Thumbs down" onClick={() => vote(recipe.id, -1)}>
+              <ThumbDown size={24} filled={thumbs.mine === -1} /> {thumbs.down}
+            </button>
+          </div>
+          <p className="footnote">Ratings are new — the counts are still filling in.</p>
+          <a className="nyt-link" href={recipe.url} target="_blank" rel="noreferrer">
+            Original recipe on NYT Cooking
+          </a>
+        </div>
+      </article>
+    </>
+  )
+}
+
+function Stat({ label, value, sub }: { label: React.ReactNode; value: string; sub?: string }) {
+  return (
+    <div className="stat">
+      <div className="label">{label}</div>
+      <div className="stat-value">{value}</div>
+      {sub && <div className="stat-sub">{sub}</div>}
+    </div>
+  )
+}
+
+function TimerChip({ timer }: { timer: NonNullable<Step['timer']> }) {
+  const [endsAt, setEndsAt] = useState<number | null>(null)
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    if (endsAt === null) return
+    const t = setInterval(() => {
+      const n = Date.now()
+      setNow(n)
+      if (n >= endsAt) {
+        clearInterval(t)
+        setEndsAt(null)
+        navigator.vibrate?.([200, 100, 200])
+        toast('Timer done')
+      }
+    }, 250)
+    return () => clearInterval(t)
+  }, [endsAt])
+
+  const label = timer.minMinutes === timer.maxMinutes ? `${timer.maxMinutes} m` : `${timer.minMinutes}-${timer.maxMinutes} m`
+  const left = endsAt === null ? 0 : Math.max(0, Math.ceil((endsAt - now) / 1000))
+  return (
+    <button
+      type="button"
+      className={`timer-chip${endsAt !== null ? ' running' : ''}`}
+      aria-label={endsAt !== null ? 'Stop timer' : `Start ${label} timer`}
+      onClick={() => {
+        setNow(Date.now())
+        setEndsAt(endsAt === null ? Date.now() + timer.maxMinutes * 60_000 : null)
+      }}
+    >
+      <TimerIcon size={13} />
+      {endsAt !== null ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : label}
+    </button>
+  )
+}
+
+function CookedBar({ recipe }: { recipe: RecipeT }) {
+  const cookedToday = useApp((s) => s.cooked.some((c) => c.recipeId === recipe.id && c.date === todayIso()))
+  const [done, setDone] = useState(false)
+  return (
+    <div className="cooked-bar">
+      <button
+        type="button"
+        className={`cooked-btn${done || cookedToday ? ' done' : ''}`}
+        onClick={() => {
+          if (done) return
+          markCooked(recipe)
+          setDone(true)
+          navigator.vibrate?.(12)
+          toast('Nice. Leftovers moved to your Kitchen.')
+        }}
+      >
+        <CheckCircle size={22} /> {done ? 'Cooked' : 'I cooked it'}
+      </button>
+    </div>
+  )
+}

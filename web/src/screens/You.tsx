@@ -1,0 +1,114 @@
+import type { ReactNode } from 'react'
+import { ArrowRight, BookmarkIcon, ChatIcon, ChevronRight, HistoryIcon, PeopleIcon, PlaneIcon, SparklesIcon, TicketIcon, VerifiedIcon } from '../components/Icons'
+import { toast } from '../components/Toast'
+import { monthDay } from '../dates'
+import { openSheet, push, setTab } from '../nav'
+import { useApp, type RecipeRef } from '../state'
+
+const FEEDBACK = 'mailto:hello@tapcook.app?subject=TapCook%20feedback'
+
+async function shareApp() {
+  const data = { title: 'TapCook', text: 'TapCook plans a week of NYT Cooking dinners priced at the grocery store near you.', url: location.origin }
+  try {
+    if (navigator.share) await navigator.share(data)
+    else {
+      await navigator.clipboard.writeText(`${data.text} ${data.url}`)
+      toast('Link copied — paste it to a friend')
+    }
+  } catch {
+    // Share sheet dismissed.
+  }
+}
+
+export function You() {
+  const people = useApp((s) => s.settings.people)
+  const favorites = useApp((s) => s.favorites)
+  const cooked = useApp((s) => s.cooked)
+  const code = useApp((s) => s.creatorCode)
+
+  return (
+    <section className="screen you">
+      <div className="screen-scroll full">
+        <h1 className="large-title">Profile</h1>
+        <section className="card promo feedback">
+          <h2>
+            <ChatIcon size={30} /> Help shape TapCook
+          </h2>
+          <p>We're brand new and reading every piece of feedback. Tell us anything — what's missing, what's broken, what you love.</p>
+          <a className="dark-btn" href={FEEDBACK}>
+            Send feedback <ArrowRight size={20} />
+          </a>
+        </section>
+        <section className="card promo share">
+          <h2>
+            <PlaneIcon size={24} /> Share TapCook
+          </h2>
+          <p>Know someone who orders in because nothing's planned?</p>
+          <button type="button" className="dark-btn" onClick={shareApp}>
+            Send to a friend <ArrowRight size={20} />
+          </button>
+        </section>
+
+        <h2 className="list-title">Account</h2>
+        <ul className="settings-list">
+          <Row icon={<VerifiedIcon size={26} />} onClick={() => openSheet('recipe-source')}>
+            NYT Cooking · 4★ and up
+          </Row>
+          <Row icon={<PeopleIcon size={30} />} detail={String(people)} onClick={() => openSheet('household')}>
+            Household
+          </Row>
+          <Row icon={<SparklesIcon size={26} />} onClick={() => setTab('plan')}>
+            Change plan
+          </Row>
+          <Row icon={<TicketIcon size={30} />} detail={code || undefined} onClick={() => openSheet('creator-code')}>
+            Creator code
+          </Row>
+        </ul>
+
+        <h2 className="list-title">Your dinners</h2>
+        <ul className="settings-list">
+          <Row icon={<BookmarkIcon size={26} />} detail={String(favorites.length)}>
+            Favorites
+          </Row>
+          {favorites.map((f) => (
+            <RecipeLine key={f.recipeId} r={f} />
+          ))}
+          <Row icon={<HistoryIcon size={26} />} detail={String(cooked.length)}>
+            Cooked history
+          </Row>
+          {cooked.map((c, i) => (
+            <RecipeLine key={`${c.recipeId}-${i}`} r={c} sub={`Cooked ${monthDay(c.date)}`} />
+          ))}
+        </ul>
+        <p className="footer-note">Everything stays on this phone.</p>
+      </div>
+    </section>
+  )
+}
+
+function Row({ icon, children, detail, onClick }: { icon: ReactNode; children: ReactNode; detail?: string; onClick?: () => void }) {
+  const inner = (
+    <>
+      <span className="row-icon">{icon}</span>
+      <span className="row-label">{children}</span>
+      {detail && <span className="row-detail">{detail}</span>}
+      {onClick && <ChevronRight size={22} className="chev" />}
+    </>
+  )
+  return <li>{onClick ? <button type="button" className="settings-row" onClick={onClick}>{inner}</button> : <div className="settings-row">{inner}</div>}</li>
+}
+
+function RecipeLine({ r, sub }: { r: RecipeRef; sub?: string }) {
+  return (
+    <li>
+      <button type="button" className="settings-row recipe-line" onClick={() => push({ kind: 'recipe', id: r.recipeId })}>
+        <img src={r.image} alt="" />
+        <span className="row-label">
+          {r.title}
+          <small>{sub ?? r.cuisine}</small>
+        </span>
+        <ChevronRight size={20} className="chev" />
+      </button>
+    </li>
+  )
+}

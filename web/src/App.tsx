@@ -1,0 +1,160 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Decor } from './components/Decor'
+import { TabBar } from './components/TabBar'
+import { Toast } from './components/Toast'
+import { ensureCatalog, ensureStores, useDebouncedSettingsKey, useEnsurePlan } from './data'
+import { defaultWeekIndex, weekStarts } from './dates'
+import { attachDrag, spring } from './gestures'
+import { back, setWeek, useNav, type Overlay } from './nav'
+import { Grocery, type GrocerySegment } from './screens/Grocery'
+import { Home } from './screens/Home'
+import { Kitchen } from './screens/Kitchen'
+import { Plan } from './screens/Plan'
+import { RecipeScreen } from './screens/Recipe'
+import { Sheets } from './screens/Sheets'
+import { You } from './screens/You'
+import { useApp } from './state'
+
+const WEEKS = weekStarts()
+
+export function App() {
+  const tab = useNav((n) => n.tab)
+  const navWeek = useNav((n) => n.week)
+  const index = navWeek < 0 ? defaultWeekIndex() : navWeek
+  const zip = useApp((s) => s.settings.zip)
+  const [segment, setSegment] = useState<GrocerySegment>('list')
+  const debouncedKey = useDebouncedSettingsKey()
+
+  useEffect(ensureCatalog, [])
+  useEffect(() => ensureStores(zip), [zip])
+  useEnsurePlan(WEEKS[index]!, debouncedKey)
+
+  const onIndex = (i: number) => setWeek(i)
+  // Swiping off either end of a week's two lists carries on into the neighbouring week, landing
+  // on the list you'd see next: forward onto its shopping list, back onto what you're storing.
+  const onGroceryIndex = (i: number, how?: 'swipe') => {
+    if (how === 'swipe') setSegment(i > index ? 'list' : 'storing')
+    setWeek(i)
+  }
+
+  return (
+    <>
+      <Decor />
+      <div className="app-base">
+        <main className="app-main">
+          {tab === 'home' && <Home weeks={WEEKS} index={index} onIndex={onIndex} />}
+          {tab === 'kitchen' && <Kitchen />}
+          {tab === 'plan' && <Plan weeks={WEEKS} index={index} onIndex={onIndex} />}
+          {tab === 'grocery' && <Grocery weeks={WEEKS} index={index} onIndex={onGroceryIndex} segment={segment} onSegment={setSegment} />}
+          {tab === 'you' && <You />}
+        </main>
+        <TabBar />
+        <div className="base-dim" />
+      </div>
+      <RecipeStack />
+      <Sheets />
+      <Toast />
+    </>
+  )
+}
+
+// ---------- Recipe pages: push from the right, iOS edge swipe to go back ----------
+
+const keys = new WeakMap<Overlay, number>()
+let nextKey = 1
+const keyOf = (o: Overlay) => {
+  if (!keys.has(o)) keys.set(o, nextKey++)
+  return keys.get(o)!
+}
+
+type RecipeOverlay = Extract<Overlay, { kind: 'recipe' }>
+
+function RecipeStack() {
+  const overlays = useNav((n) => n.overlays)
+  const live = useMemo(() => overlays.filter((o): o is RecipeOverlay => o.kind === 'recipe'), [overlays])
+  const [closing, setClosing] = useState<RecipeOverlay[]>([])
+  const prev = useRef<RecipeOverlay[]>([])
+
+  useLayoutEffect(() => {
+    const gone = prev.current.filter((o) => !live.includes(o))
+    if (gone.length) setClosing((c) => [...c, ...gone])
+    prev.current = live
+  }, [live])
+
+  const shown = [...live, ...closing.filter((c) => !live.includes(c))]
+  return (
+    <>
+      {shown.map((o, depth) => (
+        <RecipeLayer key={keyOf(o)} overlay={o} depth={depth} closing={!live.includes(o)} onGone={() => setClosing((c) => c.filter((x) => x !== o))} />
+      ))}
+    </>
+  )
+}
+
+const EDGE = 24
+
+function RecipeLayer({ overlay, depth, closing, onGone }: { overlay: RecipeOverlay; depth: number; closing: boolean; onGone: () => void }) {
+  const layer = useRef<HTMLDivElement>(null)
+  const x = useRef(window.innerWidth)
+  const velocity = useRef(0)
+  const stop = useRef<() => void>(() => {})
+
+  // The screen underneath slides a third of the way and dims, like a UINavigationController.
+  const under = () => (depth === 0 ? document.querySelector<HTMLElement>('.app-base') : document.querySelector<HTMLElement>(`.recipe-layer[data-depth="${depth - 1}"]`))
+  const apply = (v: number) => {
+    x.current = v
+    const el = layer.current
+    if (!el) return
+    const w = el.offsetWidth || window.innerWidth
+    el.style.transform = `translate3d(${v}px, 0, 0)`
+    el.style.setProperty('--shadow', String(1 - v / w))
+    const u = under()
+    if (u) {
+      const p = Math.min(1, Math.max(0, v / w))
+      u.style.transform = p >= 1 ? '' : `translate3d(${-0.3 * w * (1 - p)}px, 0, 0)`
+      u.style.setProperty('--dim', String(0.14 * (1 - p)))
+    }
+  }
+
+  useLayoutEffect(() => {
+    stop.current()
+    const w = layer.current!.offsetWidth
+    if (!closing) {
+      apply(x.current)
+      stop.current = spring(x.current, 0, 0, apply, undefined, { stiffness: 320, damping: 36 })
+    } else {
+      stop.current = spring(x.current, w, Math.max(velocity.current, 0), apply, () => {
+        apply(w)
+        onGone()
+      }, { stiffness: 320, damping: 34 })
+    }
+    return () => stop.current()
+  }, [closing])
+
+  useEffect(() => {
+    const el = layer.current!
+    return attachDrag(el, {
+      axis: 'x',
+      accept: (e) => e.clientX - el.getBoundingClientRect().left <= EDGE,
+      shouldLock: (dx) => dx > 0,
+      onStart: () => stop.current(),
+      onMove: ({ dx }) => apply(Math.max(0, dx)),
+      onEnd: ({ vx }) => {
+        const w = el.offsetWidth
+        if (x.current + vx * 200 > w / 2 && vx > -0.1) {
+          velocity.current = vx
+          back()
+        } else {
+          stop.current = spring(x.current, 0, vx, apply, undefined, { stiffness: 320, damping: 36 })
+        }
+      },
+    })
+  }, [])
+
+  return (
+    <div ref={layer} className="recipe-layer" data-depth={depth} style={{ transform: 'translate3d(100%, 0, 0)' }} aria-hidden={closing}>
+      <RecipeScreen id={overlay.id} weekStart={overlay.weekStart} day={overlay.day} />
+      <div className="base-dim" />
+    </div>
+  )
+}

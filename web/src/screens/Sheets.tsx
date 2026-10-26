@@ -1,0 +1,378 @@
+import { useRef, useState } from 'react'
+import type { IsoDate, Weekday } from '../../../shared/domain'
+import { Stepper } from '../components/Controls'
+import { CheckIcon, LinkOutIcon, SearchIcon } from '../components/Icons'
+import { Sheet } from '../components/Sheet'
+import { toast } from '../components/Toast'
+import { planWeek, toggleFavorite, useRecipe } from '../data'
+import { DAY_NAMES, monthDay, todayIso } from '../dates'
+import { money } from '../format'
+import { back, push, useNav } from '../nav'
+import { setState, updateSettings, useApp } from '../state'
+import { listText, useStore } from './Grocery'
+import { removeDinner, swapDinner } from './Home'
+import { storeLabel } from './Plan'
+import { shoppingDate } from './shopping'
+
+// Keeps a sheet's payload while it animates closed (the overlay is already gone by then).
+function useSheetData<T>(id: string): T | undefined {
+  const data = useNav((n) => {
+    for (let i = n.overlays.length - 1; i >= 0; i--) {
+      const o = n.overlays[i]!
+      if (o.kind === 'sheet' && o.id === id) return o.data as T
+    }
+    return undefined
+  })
+  const last = useRef<T | undefined>(data)
+  if (data !== undefined) last.current = data
+  return last.current
+}
+
+export function Sheets() {
+  return (
+    <>
+      <DinnerMenuSheet />
+      <NewWeekSheet />
+      <ShoppingDaySheet />
+      <StorePickerSheet />
+      <LeaveOutSheet />
+      <PricingSheet />
+      <ServingsSheet />
+      <PrintSheet />
+      <DeliverySheet />
+      <HouseholdSheet />
+      <CreatorCodeSheet />
+      <InfoSheets />
+    </>
+  )
+}
+
+function DinnerMenuSheet() {
+  const data = useSheetData<{ weekStart: IsoDate; day: Weekday }>('dinner-menu')
+  const dinner = useApp((s) => (data ? s.plans[data.weekStart]?.plan.dinners.find((d) => d.day === data.day) : undefined))
+  const recipe = useRecipe(dinner?.recipeId ?? null)
+  const favorite = useApp((s) => s.favorites.some((f) => f.recipeId === dinner?.recipeId))
+  const then = (fn: () => void) => () => {
+    back()
+    fn()
+  }
+  return (
+    <Sheet id="dinner-menu" title={dinner ? `${DAY_NAMES[dinner.day]} · ${dinner.title}` : ''}>
+      {dinner && data && (
+        <div className="menu-list">
+          <button type="button" onClick={then(() => setTimeout(() => push({ kind: 'recipe', id: dinner.recipeId, weekStart: data.weekStart, day: dinner.day }), 50))}>
+            Open recipe
+          </button>
+          <button type="button" onClick={then(() => swapDinner(data.weekStart, dinner))}>Swap for something else</button>
+          <button type="button" disabled={!recipe} onClick={then(() => recipe && toggleFavorite(recipe))}>
+            {favorite ? 'Remove from favorites' : 'Save to favorites'}
+          </button>
+          <button type="button" className="danger" onClick={then(() => removeDinner(data.weekStart, dinner))}>
+            Skip {DAY_NAMES[dinner.day]} this week
+          </button>
+        </div>
+      )}
+    </Sheet>
+  )
+}
+
+function NewWeekSheet() {
+  const data = useSheetData<{ weekStart: IsoDate }>('new-week')
+  return (
+    <Sheet id="new-week" title="Start this week over?">
+      <p className="sheet-text">We’ll pick all-new dinners and rebuild the grocery list. Checked-off items for this week are cleared.</p>
+      <div className="sheet-actions">
+        <button
+          type="button"
+          className="dark-btn"
+          onClick={() => {
+            back()
+            if (data) {
+              setState((s) => ({ checked: { ...s.checked, [data.weekStart]: [] } }))
+              void planWeek(data.weekStart, { kind: 'fresh' })
+            }
+          }}
+        >
+          Build a new week
+        </button>
+        <button type="button" className="plain-btn" onClick={back}>
+          Keep these dinners
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+function ShoppingDaySheet() {
+  const data = useSheetData<{ weekStart: IsoDate }>('shopping-day')
+  const settings = useApp((s) => s.settings)
+  const options: (Weekday | 'auto')[] = ['auto', 0, 1, 2, 3, 4, 5, 6]
+  return (
+    <Sheet id="shopping-day" title="Shopping day">
+      <div className="menu-list radio">
+        {options.map((o) => {
+          const date = data ? shoppingDate(o, settings.nights, data.weekStart) : null
+          return (
+            <button
+              key={o}
+              type="button"
+              className={settings.shoppingDay === o ? 'on' : ''}
+              onClick={() => {
+                updateSettings({ shoppingDay: o })
+                back()
+              }}
+            >
+              <span>
+                {o === 'auto' ? 'Pick for me' : DAY_NAMES[o]}
+                <small>{o === 'auto' ? 'The day before your first dinner' : date ? monthDay(date) : ''}</small>
+              </span>
+              {settings.shoppingDay === o && <CheckIcon size={20} />}
+            </button>
+          )
+        })}
+      </div>
+    </Sheet>
+  )
+}
+
+function StorePickerSheet() {
+  const zip = useApp((s) => s.settings.zip)
+  const storeId = useApp((s) => s.settings.storeId)
+  const stores = useApp((s) => s.stores[zip]) ?? []
+  return (
+    <Sheet id="store-picker" title={`Stores near ${zip}`}>
+      <div className="menu-list radio">
+        {[...stores]
+          .sort((a, b) => a.distanceKm - b.distanceKm)
+          .map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              className={st.id === storeId ? 'on' : ''}
+              onClick={() => {
+                updateSettings({ storeId: st.id })
+                back()
+              }}
+            >
+              <span>
+                {storeLabel(st.name, st.priceSource)}
+                <small>
+                  {st.address} · {(st.distanceKm * 0.621).toFixed(1)} mi · {st.priceSource === 'live' ? 'Live prices' : 'Estimated prices'}
+                </small>
+              </span>
+              {st.id === storeId && <CheckIcon size={20} />}
+            </button>
+          ))}
+      </div>
+    </Sheet>
+  )
+}
+
+const SUGGESTIONS = ['Anchovies', 'Bell peppers', 'Blue cheese', 'Capers', 'Celery', 'Chickpeas', 'Dill', 'Ginger', 'Lamb', 'Lentils', 'Mayonnaise', 'Onions', 'Raisins', 'Sweet potatoes', 'Tomatoes', 'Walnuts']
+
+function LeaveOutSheet() {
+  const custom = useApp((s) => s.settings.customAvoid)
+  const catalog = useApp((s) => s.catalog)
+  const [q, setQ] = useState('')
+  const pool = [...new Set([...SUGGESTIONS, ...(catalog ?? []).map((c) => c.name)])]
+  const query = q.trim().toLowerCase()
+  const matches = pool.filter((n) => !custom.includes(n) && (!query || n.toLowerCase().includes(query))).slice(0, 8)
+  const add = (name: string) => {
+    const v = name.trim()
+    if (!v || custom.some((c) => c.toLowerCase() === v.toLowerCase())) return
+    updateSettings({ customAvoid: [...custom, v] })
+    setQ('')
+  }
+  return (
+    <Sheet id="leave-out" title="Leave out something else" className="tall">
+      <form
+        className="search-field in-sheet"
+        onSubmit={(e) => {
+          e.preventDefault()
+          add(q)
+        }}
+      >
+        <SearchIcon size={18} />
+        <input type="search" placeholder="Search any ingredient" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="done" />
+      </form>
+      {custom.length > 0 && (
+        <div className="chips sheet-chips">
+          {custom.map((c) => (
+            <button key={c} type="button" className="chip selected" onClick={() => updateSettings({ customAvoid: custom.filter((x) => x !== c) })}>
+              {c} ✕
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="menu-list">
+        {query && !matches.some((m) => m.toLowerCase() === query) && (
+          <button type="button" onClick={() => add(q)}>
+            Leave out “{q.trim()}”
+          </button>
+        )}
+        {matches.map((m) => (
+          <button key={m} type="button" onClick={() => add(m)}>
+            {m}
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  )
+}
+
+function PricingSheet() {
+  const store = useStore()
+  return (
+    <Sheet id="pricing" title="How we price this">
+      <div className="sheet-text">
+        <p>
+          Every ingredient is priced as the package you’d actually buy at <b>{store?.name ?? 'your store'}</b> — a whole bunch of cilantro, not the two tablespoons the recipe uses. Leftovers show up under <i>Storing it</i>.
+        </p>
+        <p>
+          <b>Live prices</b> come straight from the store’s own product search (Kroger family stores like Ralphs). They refresh every day.
+        </p>
+        <p>
+          <b>Estimated prices</b>, marked “(est.)”, start from national average shelf prices and are adjusted for how that chain usually prices. Expect your receipt to land within about 10%.
+        </p>
+        <p>Pantry staples you’ve ticked in Kitchen come off the bill. Tax and delivery fees aren’t included.</p>
+      </div>
+    </Sheet>
+  )
+}
+
+function ServingsSheet() {
+  const data = useSheetData<{ id: string }>('servings')
+  const servings = useApp((s) => (data ? s.recipeServings[data.id] ?? s.settings.people : 1))
+  return (
+    <Sheet id="servings" title="Servings">
+      <div className="sheet-stepper">
+        <Stepper
+          value={servings}
+          min={1}
+          max={12}
+          label="servings"
+          onChange={(v) => data && setState((s) => ({ recipeServings: { ...s.recipeServings, [data.id]: v } }))}
+        >
+          <span className="stepper-value big">{servings}</span>
+        </Stepper>
+        <span className="stepper-unit">{servings === 1 ? 'serving' : 'servings'}</span>
+      </div>
+      <p className="sheet-text">Ingredient amounts rescale as you go.</p>
+    </Sheet>
+  )
+}
+
+function PrintSheet() {
+  const data = useSheetData<{ url: string }>('print')
+  return (
+    <Sheet id="print" title="Recipe">
+      <div className="menu-list">
+        <button
+          type="button"
+          onClick={() => {
+            back()
+            setTimeout(() => window.print(), 350)
+          }}
+        >
+          Print this recipe
+        </button>
+        {data && (
+          <a href={data.url} target="_blank" rel="noreferrer">
+            Open the original on NYT Cooking <LinkOutIcon size={18} />
+          </a>
+        )}
+      </div>
+    </Sheet>
+  )
+}
+
+function DeliverySheet() {
+  const data = useSheetData<{ weekStart: IsoDate }>('delivery')
+  const plan = useApp((s) => (data ? s.plans[data.weekStart]?.plan : undefined))
+  const store = useStore()
+  const first = plan?.list[0]?.name ?? 'groceries'
+  const copy = async () => {
+    if (!plan || !data) return
+    try {
+      await navigator.clipboard.writeText(listText(data.weekStart, plan.list, store?.name ?? ''))
+      toast('List copied — paste it into the cart search')
+    } catch {
+      toast('Couldn’t copy the list')
+    }
+  }
+  return (
+    <Sheet id="delivery" title="Get it delivered">
+      <p className="sheet-text">Copy the list, then search for each item in your delivery app{store ? ` at ${store.name}` : ''}.</p>
+      <div className="menu-list">
+        <button type="button" onClick={copy} disabled={!plan}>
+          Copy the list ({plan?.list.length ?? 0} items · {plan ? money(plan.total) : '—'})
+        </button>
+        <a href={`https://www.instacart.com/store/s?k=${encodeURIComponent(first)}`} target="_blank" rel="noreferrer">
+          Open Instacart <LinkOutIcon size={18} />
+        </a>
+        <a href={`https://www.doordash.com/search/store/${encodeURIComponent(first)}/`} target="_blank" rel="noreferrer">
+          Open DoorDash <LinkOutIcon size={18} />
+        </a>
+      </div>
+    </Sheet>
+  )
+}
+
+function HouseholdSheet() {
+  const people = useApp((s) => s.settings.people)
+  return (
+    <Sheet id="household" title="Household">
+      <div className="sheet-stepper">
+        <Stepper value={people} min={1} max={12} label="people" onChange={(v) => updateSettings({ people: v })}>
+          <span className="stepper-value big">{people}</span>
+        </Stepper>
+        <span className="stepper-unit">{people === 1 ? 'person' : 'people'}</span>
+      </div>
+      <p className="sheet-text">Every week is planned and priced for this many people.</p>
+    </Sheet>
+  )
+}
+
+function CreatorCodeSheet() {
+  const saved = useApp((s) => s.creatorCode)
+  const [code, setCode] = useState(saved)
+  return (
+    <Sheet id="creator-code" title="Creator code">
+      <form
+        className="code-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setState({ creatorCode: code.trim().toUpperCase() })
+          back()
+          toast(code.trim() ? 'Code saved — thanks for supporting them' : 'Code removed')
+        }}
+      >
+        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. COOKWITHSAM" autoCapitalize="characters" />
+        <button type="submit" className="dark-btn">
+          Save
+        </button>
+      </form>
+    </Sheet>
+  )
+}
+
+function InfoSheets() {
+  const today = todayIso()
+  return (
+    <>
+      <Sheet id="recipe-source" title="Where the recipes come from">
+        <p className="sheet-text">
+          Every dinner is a New York Times Cooking recipe rated 4 stars or higher by home cooks. We split each recipe into phases, price its ingredients at your store, and link back to the original. Updated {monthDay(today)}.
+        </p>
+      </Sheet>
+      <Sheet id="missing-store" title="Don’t see your store?">
+        <p className="sheet-text">We list supermarkets within a few miles of your ZIP. Small and independent grocers are added as we find price data for them.</p>
+        <div className="sheet-actions">
+          <a className="dark-btn" href="mailto:hello@tapcook.app?subject=Please%20add%20my%20store">
+            Tell us which store
+          </a>
+        </div>
+      </Sheet>
+    </>
+  )
+}

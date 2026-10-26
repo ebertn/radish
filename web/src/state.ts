@@ -61,6 +61,8 @@ export interface Persisted {
   cooked: CookedEntry[]
   favorites: RecipeRef[]
   freezer: FreezerItem[]
+  recipeServings: Record<RecipeId, number> // "1 serv. ✎" override per recipe
+  creatorCode: string
 }
 
 export interface Transient {
@@ -87,6 +89,8 @@ export function emptyPersisted(): Persisted {
     cooked: [],
     favorites: [],
     freezer: [],
+    recipeServings: {},
+    creatorCode: '',
   }
 }
 

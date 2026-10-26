@@ -12,12 +12,16 @@ export function WeekPager({
   index,
   onIndexChange,
   renderPage,
+  nested = false,
   className = '',
 }: {
   count: number
   index: number
   onIndexChange: (i: number) => void
   renderPage: (i: number, active: boolean) => ReactNode
+  // Inside another pager: only claim swipes that have a page to go to, so a swipe past the
+  // last page carries on to the outer pager instead of rubber-banding.
+  nested?: boolean
   className?: string
 }) {
   const container = useRef<HTMLDivElement>(null)
@@ -63,6 +67,7 @@ export function WeekPager({
     const el = container.current!
     return attachDrag(el, {
       axis: 'x',
+      shouldLock: nested ? (dx) => (dx < 0 ? latest.current.index < latest.current.count - 1 : latest.current.index > 0) : undefined,
       onStart: () => {
         stop.current()
         closeOpenRow()
@@ -85,7 +90,7 @@ export function WeekPager({
         stop.current()
         stop.current = spring(pos.current, -target * W, vx, apply, undefined, { stiffness: 300, damping: 34 })
         if (target !== index) {
-          haptic()
+          if (!nested) haptic()
           settling.current = target
           onIndexChange(target)
         }

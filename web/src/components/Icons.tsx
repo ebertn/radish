@@ -100,9 +100,9 @@ export const ThumbDown = ({ filled = true, ...p }: P & { filled?: boolean }) => 
 )
 
 export const SwapIcon = (p: P) => (
-  <Svg {...p} strokeWidth={2.2}>
-    <path d="M19.4 9.2A7.8 7.8 0 0 0 5.6 7.1M4.6 14.8a7.8 7.8 0 0 0 13.8 2.1" />
-    <path d="M5 2.8v4.6h4.6M19 21.2v-4.6h-4.6" />
+  <Svg {...p} strokeWidth={2.4}>
+    <path d="M4.2 11a7.9 7.9 0 0 1 13.6-4.6M19.8 13a7.9 7.9 0 0 1-13.6 4.6" />
+    <path d="M18.4 2.6v4.4H14M5.6 21.4V17H10" />
   </Svg>
 )
 

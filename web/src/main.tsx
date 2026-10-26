@@ -1,3 +1,15 @@
+import '@fontsource-variable/inter'
 import { createRoot } from 'react-dom/client'
+import { USE_FIXTURES } from './api'
+import { App } from './App'
+import { seedIfFresh } from './state'
+import './styles.css'
 
-createRoot(document.getElementById('root')!).render(<div>TapCook</div>)
+async function start() {
+  // SF Pro only exists on Apple platforms; elsewhere Inter renders and needs tighter tracking.
+  if (!/Mac|iPhone|iPad|iPod/.test(navigator.userAgent)) document.documentElement.classList.add('font-inter')
+  if (USE_FIXTURES) seedIfFresh((await import('./fixtures')).fixtureSeed())
+  createRoot(document.getElementById('root')!).render(<App />)
+}
+
+void start()
