@@ -246,23 +246,42 @@ async function liveQuotes(store: LiveStore, banner: string, items: CatalogItem[]
 
 // ---------- Entry point ----------
 
+const krogerCredentials = () => {
+  const id = process.env.KROGER_CLIENT_ID
+  const secret = process.env.KROGER_CLIENT_SECRET
+  return id && secret ? { id, secret } : null
+}
+
+export const canQuoteLive = (store: Store): boolean => Boolean(krogerCredentials() && chainByKey(store.chain)?.krogerBanner)
+
+async function tryLiveQuotes(store: LiveStore, items: CatalogItem[]): Promise<Map<ItemId, Cents>> {
+  const banner = chainByKey(store.chain)?.krogerBanner
+  const creds = krogerCredentials()
+  if (!banner || !creds) return new Map()
+  try {
+    return await liveQuotes(store, banner, items, creds.id, creds.secret)
+  } catch (err) {
+    console.warn(`live prices unavailable for ${store.name}: ${(err as Error).message}`)
+    return new Map()
+  }
+}
+
 // Sets store.priceSource to 'live' when at least one quote came from the live API.
-export async function quotePrices(store: LiveStore, items: CatalogItem[]): Promise<Map<ItemId, PriceQuote>> {
+// For a store without live prices, `reference` (a nearby Kroger banner) anchors the estimate to today's
+// shelf prices: its live price scaled by the ratio of the two chains' price indexes.
+export async function quotePrices(store: LiveStore, items: CatalogItem[], reference?: LiveStore): Promise<Map<ItemId, PriceQuote>> {
   const quotes = new Map<ItemId, PriceQuote>()
   for (const item of items) quotes.set(item.id, estimateQuote(store, item))
 
-  const banner = chainByKey(store.chain)?.krogerBanner
-  const id = process.env.KROGER_CLIENT_ID
-  const secret = process.env.KROGER_CLIENT_SECRET
-  let live = new Map<ItemId, Cents>()
-  if (banner && id && secret) {
-    try {
-      live = await liveQuotes(store, banner, items, id, secret)
-    } catch (err) {
-      console.warn(`live prices unavailable for ${store.name}: ${(err as Error).message}`)
-    }
-  }
+  const live = await tryLiveQuotes(store, items)
   for (const [itemId, price] of live) quotes.set(itemId, { itemId, price, source: 'live' })
   store.priceSource = live.size > 0 ? 'live' : 'estimate'
+
+  if (live.size === 0 && reference && reference.id !== store.id) {
+    const ratio = priceIndexFor(store) / priceIndexFor(reference)
+    for (const [itemId, price] of await tryLiveQuotes(reference, items)) {
+      quotes.set(itemId, { itemId, price: shelfPrice(price * ratio), source: 'estimate' })
+    }
+  }
   return quotes
 }

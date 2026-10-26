@@ -17,7 +17,8 @@ import type {
   Weekday,
 } from '../shared/domain.ts'
 import { planWeek } from './planner.ts'
-import { quotePrices } from './prices.ts'
+import { catalog } from './catalog.ts'
+import { canQuoteLive, quotePrices } from './prices.ts'
 import { findStores, publicStore, StoreLookupError, type StoreRecord, updateCachedStore } from './stores.ts'
 
 export interface Deps {
@@ -25,7 +26,8 @@ export interface Deps {
   recipes: () => Promise<Recipe[]>
   recipe: (id: RecipeId) => Promise<Recipe | undefined>
   findStores: (zip: string) => Promise<StoreRecord[]>
-  quotePrices: (store: StoreRecord, items: CatalogItem[]) => Promise<Map<ItemId, PriceQuote>>
+  quotePrices: (store: StoreRecord, items: CatalogItem[], reference?: StoreRecord) => Promise<Map<ItemId, PriceQuote>>
+  canQuoteLive?: (store: Store) => boolean
   saveStore?: (zip: string, store: StoreRecord) => Promise<void>
 }
 
@@ -121,7 +123,11 @@ export function createApp(deps: Deps): Hono {
   app.get('/api/stores', async (c) => {
     const zip = c.req.query('zip') ?? ''
     if (!/^\d{5}$/.test(zip)) return c.json({ error: 'zip must be 5 digits' }, 400)
-    const stores: Store[] = (await deps.findStores(zip)).map(publicStore)
+    // A store we can price live is labeled live up front, so the UI can default to it.
+    const stores: Store[] = (await deps.findStores(zip)).map((s) => ({
+      ...publicStore(s),
+      priceSource: deps.canQuoteLive?.(s) ? 'live' : s.priceSource,
+    }))
     return c.json(stores)
   })
 
@@ -142,7 +148,8 @@ export function createApp(deps: Deps): Hono {
     if (!store) return c.json({ error: storeId ? `Store ${storeId} is not near ${zip}` : `No stores near ${zip}` }, 404)
     const [items, recipes] = await Promise.all([deps.catalog(), deps.recipes()])
     const before = store.priceSource
-    const prices = await deps.quotePrices(store, items)
+    const reference = deps.canQuoteLive ? stores.find(deps.canQuoteLive) : undefined
+    const prices = await deps.quotePrices(store, items, reference)
     if (store.priceSource !== before) await deps.saveStore?.(zip, store)
     const catalog = new Map(items.map((i) => [i.id, i]))
     return c.json(planWeek({ request, recipes, catalog, prices, storeId: store.id }))
@@ -159,25 +166,15 @@ export function createApp(deps: Deps): Hono {
 
 // ---------- Real dependencies ----------
 
-// server/catalog.ts and the crawled corpus are produced by the recipe pipeline; load them lazily so the
-// API still starts (and /api/stores still works) before they exist.
-const CATALOG_MODULE = './catalog.ts'
-let catalogItems: Promise<CatalogItem[]> | null = null
-const loadCatalog = (): Promise<CatalogItem[]> =>
-  (catalogItems ??= import(CATALOG_MODULE).then((m: { catalog: CatalogItem[] | Record<ItemId, CatalogItem> }) =>
-    Array.isArray(m.catalog) ? m.catalog : Object.values(m.catalog),
-  )).catch((err) => {
-    catalogItems = null
-    throw err
-  })
-
+// The crawled corpus is loaded lazily so the API still starts (and /api/stores still works) before `pnpm crawl` has run.
 const corpus = () => import('./recipes/index.ts')
 
 export const app = createApp({
-  catalog: loadCatalog,
+  catalog: async () => catalog,
   recipes: async () => (await corpus()).loadRecipes(),
   recipe: async (id) => (await corpus()).getRecipe(id),
   findStores,
   quotePrices,
+  canQuoteLive,
   saveStore: updateCachedStore,
 })

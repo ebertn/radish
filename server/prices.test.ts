@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CatalogItem, Store } from '../shared/domain.ts'
 import { type KrogerProduct, nearestLocation, parseSize, quotePrices, selectKrogerPrice, shelfPrice } from './prices.ts'
@@ -138,6 +139,31 @@ describe('live prices', () => {
     const quotes = await quotePrices(s, [item({ id: 'pasta', basePrice: 200 })])
     expect(quotes.get('pasta')).toEqual({ itemId: 'pasta', price: 199, source: 'estimate' })
     expect(s.priceSource).toBe('estimate')
+  })
+
+  it('anchors estimates for other chains to the live price at a nearby Kroger banner', async () => {
+    vi.stubEnv('KROGER_CLIENT_ID', 'id')
+    vi.stubEnv('KROGER_CLIENT_SECRET', 'secret')
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.includes('/oauth2/token')) return json({ access_token: 't', expires_in: 1800 })
+        if (url.includes('/locations')) return json({ data: [{ locationId: 'TEST-CALIBRATE' }] })
+        return json({ data: [{ productId: 'p', items: [{ size: '16 oz', price: { regular: 2.99, promo: 0 } }] }] })
+      }),
+    )
+    const ralphs = { ...store('ralphs'), id: 'test:calibrate-ralphs' }
+    const wholeFoods = { ...store('whole-foods'), id: 'test:calibrate-wf' }
+    try {
+      // basePrice 200 alone would estimate $2.59 at Whole Foods; Ralphs' live $2.99 × 1.30 = $3.887 wins.
+      const quotes = await quotePrices(wholeFoods, [item({ id: 'pasta', basePrice: 200 })], ralphs)
+      expect(quotes.get('pasta')).toEqual({ itemId: 'pasta', price: 389, source: 'estimate' })
+      expect(wholeFoods.priceSource).toBe('estimate')
+    } finally {
+      await rm('data/cache/prices/kroger-TEST-CALIBRATE.json', { force: true })
+      await rm('data/cache/prices/location-test_calibrate_ralphs.json', { force: true })
+    }
   })
 
   it('does not call the API for non-Kroger stores', async () => {
