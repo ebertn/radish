@@ -11,7 +11,7 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  "d1_databases": [{ "binding": "DB", "database_name": "radish", "database_id": "local", "migrations_dir": "migrations" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "radish", "database_id": "994e083a-f3c8-4bdf-bbd1-e3fa10e74267", "migrations_dir": "migrations" }],
   // Refreshes live prices a few at a time (see REFRESH_PER_RUN in server/worker.ts).
   "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": true }

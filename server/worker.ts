@@ -13,8 +13,9 @@ interface Env {
   ASSETS: Fetcher
 }
 
-// Each cron run stays under the free plan's 50 subrequests: 12 items × up to 3 searches, plus a token.
-const REFRESH_PER_RUN = 12
+// Each cron run stays under the free plan's 10 ms of CPU: Kroger answers a search with up to 50 KB of JSON,
+// about 3 ms an item to parse. At one run a minute, the whole catalog refreshes in about 3 hours.
+const REFRESH_PER_RUN = 2
 
 const d1 = (db: D1Database): Sql => ({
   all: async <T>(query: string, ...args: unknown[]) => (await db.prepare(query).bind(...args).all<T>()).results,
