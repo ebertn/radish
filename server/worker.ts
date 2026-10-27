@@ -1,0 +1,54 @@
+// The Cloudflare Worker: the same API as main.ts over D1, for the build that plans in the browser.
+// Recipes are static assets (scripts/worker-assets.ts writes them), so a request never parses the corpus.
+import type { D1Database, ExecutionContext, Fetcher, ScheduledController } from '@cloudflare/workers-types'
+import { accountsIn } from './accounts.ts'
+import { createApp } from './app.ts'
+import { catalog } from './catalog.ts'
+import { type Sql, sqlCache } from './db.ts'
+import { canQuoteLive, quotePrices, refreshPrices } from './prices.ts'
+import { findStores, updateCachedStore } from './stores.ts'
+
+interface Env {
+  DB: D1Database
+  ASSETS: Fetcher
+}
+
+// Each cron run stays under the free plan's 50 subrequests: 12 items × up to 3 searches, plus a token.
+const REFRESH_PER_RUN = 12
+
+const d1 = (db: D1Database): Sql => ({
+  all: async <T>(query: string, ...args: unknown[]) => (await db.prepare(query).bind(...args).all<T>()).results,
+  run: async (query, ...args) => (await db.prepare(query).bind(...args).run()).meta.changes,
+})
+
+const asset = (env: Env, req: Request, path: string) => env.ASSETS.fetch(new URL(path, req.url).toString()) as unknown as Promise<Response>
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const { pathname } = new URL(req.url)
+    if (pathname === '/api/plan-recipes') return asset(env, req, '/data/plan-recipes.json')
+    const recipe = /^\/api\/recipes\/([\w-]+)$/.exec(pathname)
+    if (recipe) {
+      const res = await asset(env, req, `/data/recipes/${recipe[1]}.json`)
+      // A missing file comes back as the single-page app's index.html.
+      return res.headers.get('content-type')?.includes('json') ? res : Response.json({ error: `No recipe ${recipe[1]}` }, { status: 404 })
+    }
+    const sql = d1(env.DB)
+    const cache = sqlCache(sql)
+    const app = createApp({
+      catalog: async () => catalog,
+      recipes: () => Promise.reject(new Error('This build plans in the browser')),
+      recipe: () => Promise.reject(new Error('Served from static assets')),
+      findStores: (zip) => findStores(cache, zip),
+      quotePrices: (store, items, reference) => quotePrices({ cache, fillLimit: 0 }, store, items, reference),
+      canQuoteLive,
+      saveStore: (zip, store) => updateCachedStore(cache, zip, store),
+      accounts: accountsIn(sql),
+    })
+    return app.fetch(req)
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(refreshPrices(sqlCache(d1(env.DB)), catalog, REFRESH_PER_RUN))
+  },
+}

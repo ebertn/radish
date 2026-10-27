@@ -4,3 +4,5 @@ data/cache
 .amp/in
 *.log
 data/db
+.wrangler/
+.dev.vars

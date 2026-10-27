@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "radish",
+  "main": "server/worker.ts",
+  "compatibility_date": "2026-10-01",
+  // process.env (the Kroger secrets) and setTimeout for the shared server modules.
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "radish", "database_id": "local", "migrations_dir": "migrations" }],
+  // Refreshes live prices a few at a time (see REFRESH_PER_RUN in server/worker.ts).
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true }
+}
