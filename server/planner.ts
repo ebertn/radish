@@ -11,6 +11,7 @@ import type {
   PlannedDinner,
   PlanRequest,
   PriceQuote,
+  PlanRecipe,
   Recipe,
   RecipeId,
   Settings,
@@ -21,7 +22,7 @@ import type {
 
 export interface PlanInput {
   request: PlanRequest
-  recipes: Recipe[]
+  recipes: PlanRecipe[]
   catalog: Map<ItemId, CatalogItem>
   prices: Map<ItemId, PriceQuote>
   storeId: string
@@ -88,14 +89,14 @@ const DIET_OK: Record<Settings['diet'], Recipe['diet'][]> = {
   vegan: ['vegan'],
 }
 
-export const isMeatless = (r: Recipe) => r.diet === 'vegetarian' || r.diet === 'vegan'
+export const isMeatless = (r: PlanRecipe) => r.diet === 'vegetarian' || r.diet === 'vegan'
 
 // Only recipes NYT published within this many years of the week being planned. Measured per week, so a
 // recipe ages out on its own without a re-crawl.
 export const MAX_RECIPE_AGE_YEARS = 5
-const publishedSince = (weekStart: string) => `${Number(weekStart.slice(0, 4)) - MAX_RECIPE_AGE_YEARS}${weekStart.slice(4)}`
+export const publishedSince = (weekStart: string) => `${Number(weekStart.slice(0, 4)) - MAX_RECIPE_AGE_YEARS}${weekStart.slice(4)}`
 
-export function passesFilters(r: Recipe, s: Settings): boolean {
+export function passesFilters(r: PlanRecipe, s: Settings): boolean {
   if (s.maxMinutes !== 'any' && r.totalMinutes > s.maxMinutes) return false
   if (!r.equipment.every((e) => s.equipment.includes(e))) return false
   if (!DIET_OK[s.diet].includes(r.diet)) return false
@@ -129,7 +130,7 @@ function mulberry32(seed: number): () => number {
 // ---------- Prepared problem ----------
 
 interface Prepared {
-  recipe: Recipe
+  recipe: PlanRecipe
   items: number[] // indices into the item tables, one entry per distinct item
   qtys: number[] // week quantity for `people`, in the item's base unit
   quality: number
@@ -158,7 +159,7 @@ function setupWeek(input: PlanInput) {
 
   const nights = [...new Set(settings.nights)].sort((a, b) => a - b) as Weekday[]
   const byId = new Map(recipes.map((r) => [r.id, r]))
-  const kept = new Map<Weekday, Recipe>()
+  const kept = new Map<Weekday, PlanRecipe>()
   for (const k of request.keep ?? []) {
     const r = byId.get(k.recipeId)
     if (r && nights.includes(k.day) && ![...kept.values()].includes(r)) kept.set(k.day, r)
@@ -180,7 +181,7 @@ function setupWeek(input: PlanInput) {
 
   const cuisineIndex = new Map<string, number>()
   const jitter = new Map<RecipeId, number>()
-  const prepare = (r: Recipe): Prepared => {
+  const prepare = (r: PlanRecipe): Prepared => {
     const qty = new Map<number, number>()
     for (const ing of r.ingredients) {
       if (!ing.itemId || !catalog.has(ing.itemId)) continue
@@ -458,7 +459,7 @@ export function swapOptions(input: PlanInput, day: Weekday, replacing: RecipeId)
   const kept = [...w.keptPrepared].map(([d, p]) => ({ day: d, recipe: p.recipe }))
   const base = buildPlan(old ? [...kept, { day, recipe: old }] : kept, ctx)
   const baseLines = new Set(base.list.map((l) => l.itemId))
-  const option = (kind: SwapOption['kind'], recipe: Recipe): SwapOption => {
+  const option = (kind: SwapOption['kind'], recipe: PlanRecipe): SwapOption => {
     const next = buildPlan([...kept, { day, recipe }], ctx)
     const nextLines = new Set(next.list.map((l) => l.itemId))
     return {
@@ -493,7 +494,7 @@ interface BuildContext {
 }
 
 // Turns chosen dinners into the list, totals, per-serving costs, leftovers, and reuse.
-export function buildPlan(chosen: { day: Weekday; recipe: Recipe }[], ctx: BuildContext): WeekPlan {
+export function buildPlan(chosen: { day: Weekday; recipe: PlanRecipe }[], ctx: BuildContext): WeekPlan {
   const { weekStart, storeId, people, owned, catalog, prices } = ctx
   // itemId -> recipeId -> week quantity
   const use = new Map<ItemId, Map<RecipeId, number>>()

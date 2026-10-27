@@ -1,6 +1,7 @@
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { compress } from 'hono/compress'
 import { join } from 'node:path'
 import type {
   Allergen,
@@ -10,6 +11,7 @@ import type {
   EatingStyle,
   Equipment,
   ItemId,
+  PlanRecipe,
   PlanRequest,
   PriceQuote,
   Recipe,
@@ -19,9 +21,10 @@ import type {
   SwapRequest,
   Weekday,
 } from '../shared/domain.ts'
+import { PLAN_RECIPE_FIELDS } from '../shared/domain.ts'
 import { parseDocKey } from '../shared/sync.ts'
 import { type Accounts, openAccounts } from './accounts.ts'
-import { type PlanInput, planWeek, swapOptions } from './planner.ts'
+import { type PlanInput, planWeek, publishedSince, swapOptions } from './planner.ts'
 import { catalog } from './catalog.ts'
 import { canQuoteLive, quotePrices } from './prices.ts'
 import { findStores, publicStore, StoreLookupError, type StoreRecord, updateCachedStore } from './stores.ts'
@@ -169,18 +172,23 @@ export function createApp(deps: Deps): Hono {
     return recipe ? c.json(recipe) : c.json({ error: `No recipe ${id}` }, 404)
   })
 
-  // The store, its prices and the corpus a plan request needs; null when the store isn't near the ZIP.
-  const planInput = async (request: PlanRequest): Promise<PlanInput | null> => {
-    const { zip, storeId } = request.settings
+  // The chosen store (nearest when none) and its prices; null when the store isn't near the ZIP.
+  const storePrices = async (zip: string, storeId: string | null) => {
     const stores = await deps.findStores(zip)
     const store = storeId === null ? stores[0] : stores.find((s) => s.id === storeId)
     if (!store) return null
-    const [items, recipes] = await Promise.all([deps.catalog(), deps.recipes()])
+    const items = await deps.catalog()
     const before = store.priceSource
     const reference = deps.canQuoteLive ? stores.find(deps.canQuoteLive) : undefined
     const prices = await deps.quotePrices(store, items, reference)
     if (store.priceSource !== before) await deps.saveStore?.(zip, store)
-    return { request, recipes, catalog: new Map(items.map((i) => [i.id, i])), prices, storeId: store.id }
+    return { storeId: store.id, items, prices }
+  }
+  // The store, its prices and the corpus a plan request needs; null when the store isn't near the ZIP.
+  const planInput = async (request: PlanRequest): Promise<PlanInput | null> => {
+    const [priced, recipes] = await Promise.all([storePrices(request.settings.zip, request.settings.storeId), deps.recipes()])
+    if (!priced) return null
+    return { request, recipes, catalog: new Map(priced.items.map((i) => [i.id, i])), prices: priced.prices, storeId: priced.storeId }
   }
   const noStore = (s: Settings) => (s.storeId ? `Store ${s.storeId} is not near ${s.zip}` : `No stores near ${s.zip}`)
 
@@ -188,6 +196,28 @@ export function createApp(deps: Deps): Hono {
     const request = parsePlanRequest(await c.req.json().catch(() => fail('body must be JSON')))
     const input = await planInput(request)
     return input ? c.json(planWeek(input)) : c.json({ error: noStore(request.settings) }, 404)
+  })
+
+  // Browsers that plan locally fetch the store's prices and the planner's slice of the corpus, then run planner.ts themselves.
+  app.get('/api/prices', async (c) => {
+    const zip = c.req.query('zip') ?? ''
+    if (!/^\d{5}$/.test(zip)) fail('zip must be 5 digits')
+    const storeId = c.req.query('storeId') || null
+    const priced = await storePrices(zip, storeId)
+    if (!priced) return c.json({ error: noStore({ zip, storeId } as Settings) }, 404)
+    return c.json({ storeId: priced.storeId, quotes: [...priced.prices.values()] })
+  })
+
+  app.get('/api/plan-recipes', compress(), async (c) => {
+    // A month of slack covers planning the current and previous weeks, whose cutoff is a little earlier than today's.
+    const since = publishedSince(new Date(Date.now() - 31 * 86_400_000).toISOString().slice(0, 10))
+    const slim = (await deps.recipes())
+      .filter((r) => r.published >= since)
+      .map((r): PlanRecipe => {
+        const out = Object.fromEntries(PLAN_RECIPE_FIELDS.map((f) => [f, r[f]])) as Omit<PlanRecipe, 'ingredients'>
+        return { ...out, ingredients: r.ingredients.filter((i) => i.itemId).map(({ name, itemId, qtyPerServing }) => ({ name, itemId, qtyPerServing })) }
+      })
+    return c.json(slim)
   })
 
   app.post('/api/swap-options', async (c) => {

@@ -66,6 +66,10 @@ export const ingredientPhoto = (item: Pick<CatalogItem, 'id' | 'aisle'>) => (ite
 
 // ---------- Recipes ----------
 
+// The slice of a recipe the planner reads. Browsers that plan locally download only this.
+export const PLAN_RECIPE_FIELDS = ['id', 'title', 'image', 'rating', 'ratingCount', 'published', 'totalMinutes', 'cuisine', 'diet', 'allergens', 'avoid', 'equipment', 'styles', 'kidFriendly'] as const
+export type PlanRecipe = Pick<Recipe, (typeof PLAN_RECIPE_FIELDS)[number]> & { ingredients: Pick<RecipeIngredient, 'name' | 'itemId' | 'qtyPerServing'>[] }
+
 // Per serving, as NYT publishes it: calories in kcal, the rest in grams.
 export interface Macros {
   calories: number
