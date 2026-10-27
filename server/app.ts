@@ -1,8 +1,6 @@
-import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
-import { join } from 'node:path'
 import type {
   Allergen,
   Avoidable,
@@ -23,11 +21,9 @@ import type {
 } from '../shared/domain.ts'
 import { PLAN_RECIPE_FIELDS } from '../shared/domain.ts'
 import { parseDocKey } from '../shared/sync.ts'
-import { type Accounts, openAccounts } from './accounts.ts'
+import type { Accounts } from './accounts.ts'
 import { type PlanInput, planWeek, publishedSince, swapOptions } from './planner.ts'
-import { catalog } from './catalog.ts'
-import { canQuoteLive, quotePrices } from './prices.ts'
-import { findStores, publicStore, StoreLookupError, type StoreRecord, updateCachedStore } from './stores.ts'
+import { publicStore, StoreLookupError, type StoreRecord } from './stores.ts'
 
 export interface Deps {
   catalog: () => Promise<CatalogItem[]>
@@ -128,13 +124,27 @@ function docKey(v: unknown): string {
 
 function docValue(v: unknown, key: string): unknown {
   if (v === undefined) return fail(`${key}: value is required`)
-  if (Buffer.byteLength(JSON.stringify(v)) > MAX_DOC_BYTES) fail(`${key}: value is over ${MAX_DOC_BYTES / 1024} KB`)
+  if (new TextEncoder().encode(JSON.stringify(v)).length > MAX_DOC_BYTES) fail(`${key}: value is over ${MAX_DOC_BYTES / 1024} KB`)
   return v
 }
 
 export function parsePutDoc(key: string, v: unknown): { key: string; value: unknown; baseVersion: number } {
   if (!isObj(v)) return fail('body must be a JSON object')
   return { key: docKey(key), value: docValue(v.value, key), baseVersion: int(v.baseVersion, 'baseVersion', 0, Number.MAX_SAFE_INTEGER) }
+}
+
+/**
+ * The fields and recipes a browser needs to plan. A month of slack covers planning the current and previous
+ * weeks, whose cutoff is a little earlier than `now`'s; the planner applies the exact cutoff.
+ */
+export function planSlice(recipes: Recipe[], now: number): PlanRecipe[] {
+  const since = publishedSince(new Date(now - 31 * 86_400_000).toISOString().slice(0, 10))
+  return recipes
+    .filter((r) => r.published >= since)
+    .map((r): PlanRecipe => {
+      const out = Object.fromEntries(PLAN_RECIPE_FIELDS.map((f) => [f, r[f]])) as Omit<PlanRecipe, 'ingredients'>
+      return { ...out, ingredients: r.ingredients.filter((i) => i.itemId).map(({ name, itemId, qtyPerServing }) => ({ name, itemId, qtyPerServing })) }
+    })
 }
 
 // ---------- Routes ----------
@@ -208,17 +218,7 @@ export function createApp(deps: Deps): Hono {
     return c.json({ storeId: priced.storeId, quotes: [...priced.prices.values()] })
   })
 
-  app.get('/api/plan-recipes', compress(), async (c) => {
-    // A month of slack covers planning the current and previous weeks, whose cutoff is a little earlier than today's.
-    const since = publishedSince(new Date(Date.now() - 31 * 86_400_000).toISOString().slice(0, 10))
-    const slim = (await deps.recipes())
-      .filter((r) => r.published >= since)
-      .map((r): PlanRecipe => {
-        const out = Object.fromEntries(PLAN_RECIPE_FIELDS.map((f) => [f, r[f]])) as Omit<PlanRecipe, 'ingredients'>
-        return { ...out, ingredients: r.ingredients.filter((i) => i.itemId).map(({ name, itemId, qtyPerServing }) => ({ name, itemId, qtyPerServing })) }
-      })
-    return c.json(slim)
-  })
+  app.get('/api/plan-recipes', compress(), async (c) => c.json(planSlice(await deps.recipes(), Date.now())))
 
   app.post('/api/swap-options', async (c) => {
     const request = parseSwapRequest(await c.req.json().catch(() => fail('body must be JSON')))
@@ -228,49 +228,29 @@ export function createApp(deps: Deps): Hono {
 
   // One household account shared by every browser that can reach the app; its bearer token stands in for
   // sign-in. The client keeps the token and syncs its state docs.
-  const accountOf = (c: Context): string | null => {
+  const accountOf = async (c: Context): Promise<string | null> => {
     const m = /^Bearer (\S+)$/.exec(c.req.header('authorization') ?? '')
     return m ? deps.accounts.accountFor(m[1]!) : null
   }
   const unauthorized = (c: Context) => c.json({ error: 'Missing or unknown account token' }, 401)
   const tooLarge = (c: Context) => c.json({ error: 'Request body is too large' }, 413)
 
-  app.post('/api/account', (c) => c.json({ token: deps.accounts.household() }))
+  app.post('/api/account', async (c) => c.json({ token: await deps.accounts.household() }))
 
-  app.get('/api/state', (c) => {
-    const account = accountOf(c)
-    return account ? c.json({ docs: deps.accounts.docs(account) }) : unauthorized(c)
+  app.get('/api/state', async (c) => {
+    const account = await accountOf(c)
+    return account ? c.json({ docs: await deps.accounts.docs(account) }) : unauthorized(c)
   })
 
   app.put('/api/state/:key', bodyLimit({ maxSize: MAX_DOC_BYTES + 1024, onError: tooLarge }), async (c) => {
-    const account = accountOf(c)
+    const account = await accountOf(c)
     if (!account) return unauthorized(c)
     const { key, value, baseVersion } = parsePutDoc(c.req.param('key'), await c.req.json().catch(() => fail('body must be JSON')))
-    const result = deps.accounts.put(account, key, value, baseVersion)
+    const result = await deps.accounts.put(account, key, value, baseVersion)
     return result.ok ? c.json({ version: result.version }) : c.json(result.doc, 409)
   })
 
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
 
-  if (process.env.NODE_ENV === 'production') {
-    app.use('*', serveStatic({ root: './dist' }))
-    app.get('*', serveStatic({ root: './dist', path: 'index.html' }))
-  }
   return app
 }
-
-// ---------- Real dependencies ----------
-
-// The crawled corpus is loaded lazily so the API still starts (and /api/stores still works) before `pnpm crawl` has run.
-const corpus = () => import('./recipes/index.ts')
-
-export const app = createApp({
-  catalog: async () => catalog,
-  recipes: async () => (await corpus()).loadRecipes(),
-  recipe: async (id) => (await corpus()).getRecipe(id),
-  findStores,
-  quotePrices,
-  canQuoteLive,
-  saveStore: updateCachedStore,
-  accounts: openAccounts(join(process.cwd(), 'data', 'db', 'tapcook.sqlite')),
-})

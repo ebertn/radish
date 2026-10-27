@@ -1,7 +1,10 @@
-import { rm } from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CatalogItem, Store } from '../shared/domain.ts'
-import { type KrogerProduct, nearestLocation, parseSize, quotePrices, searchTerms, selectKrogerPrice, shelfPrice } from './prices.ts'
+import { sqlCache } from './db.ts'
+import { type KrogerProduct, nearestLocation, parseSize, quotePrices, refreshPrices, searchTerms, selectKrogerPrice, shelfPrice } from './prices.ts'
+import { openSqlite } from './sqlite.ts'
+
+const env = () => ({ cache: sqlCache(openSqlite(':memory:')), fillLimit: Infinity })
 
 const item = (over: Partial<CatalogItem>): CatalogItem => ({
   id: 'x',
@@ -40,9 +43,9 @@ describe('estimate', () => {
 
   it('applies the chain price index', async () => {
     const pasta = item({ id: 'pasta', basePrice: 200 })
-    const wf = await quotePrices(store('whole-foods'), [pasta]) // 200 × 1.30 = 260
-    const tj = await quotePrices(store('trader-joes'), [pasta]) // 200 × 0.92 = 184
-    const indie = await quotePrices(store(''), [pasta]) // 200 × 1.05 = 210
+    const wf = await quotePrices(env(), store('whole-foods'), [pasta]) // 200 × 1.30 = 260
+    const tj = await quotePrices(env(), store('trader-joes'), [pasta]) // 200 × 0.92 = 184
+    const indie = await quotePrices(env(), store(''), [pasta]) // 200 × 1.05 = 210
     expect(wf.get('pasta')).toEqual({ itemId: 'pasta', price: 259, source: 'estimate' })
     expect(tj.get('pasta')?.price).toBe(189)
     expect(indie.get('pasta')?.price).toBe(209)
@@ -147,7 +150,7 @@ describe('live prices', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('busy', { status: 503 })))
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const s = store('ralphs')
-    const quotes = await quotePrices(s, [item({ id: 'pasta', basePrice: 200 })])
+    const quotes = await quotePrices(env(), s, [item({ id: 'pasta', basePrice: 200 })])
     expect(quotes.get('pasta')).toEqual({ itemId: 'pasta', price: 199, source: 'estimate' })
     expect(s.priceSource).toBe('estimate')
   })
@@ -166,15 +169,45 @@ describe('live prices', () => {
     )
     const ralphs = { ...store('ralphs'), id: 'test:calibrate-ralphs' }
     const wholeFoods = { ...store('whole-foods'), id: 'test:calibrate-wf' }
-    try {
-      // basePrice 200 alone would estimate $2.59 at Whole Foods; Ralphs' live $2.99 × 1.30 = $3.887 wins.
-      const quotes = await quotePrices(wholeFoods, [item({ id: 'pasta', basePrice: 200 })], ralphs)
-      expect(quotes.get('pasta')).toEqual({ itemId: 'pasta', price: 389, source: 'estimate' })
-      expect(wholeFoods.priceSource).toBe('estimate')
-    } finally {
-      await rm('data/cache/prices/kroger-TEST-CALIBRATE.json', { force: true })
-      await rm('data/cache/prices/location-test_calibrate_ralphs.json', { force: true })
-    }
+    // basePrice 200 alone would estimate $2.59 at Whole Foods; Ralphs' live $2.99 × 1.30 = $3.887 wins.
+    const quotes = await quotePrices(env(), wholeFoods, [item({ id: 'pasta', basePrice: 200 })], ralphs)
+    expect(quotes.get('pasta')).toEqual({ itemId: 'pasta', price: 389, source: 'estimate' })
+    expect(wholeFoods.priceSource).toBe('estimate')
+  })
+
+  it('on Workers, quotes only cached prices and leaves fetching them to refreshPrices', async () => {
+    vi.stubEnv('KROGER_CLIENT_ID', 'id')
+    vi.stubEnv('KROGER_CLIENT_SECRET', 'secret')
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
+    const products = vi.fn(() => json({ data: [{ productId: 'p', items: [{ size: '16 oz', price: { regular: 2.99, promo: 0 } }] }] }))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.includes('/oauth2/token')) return json({ access_token: 't', expires_in: 1800 })
+        if (url.includes('/locations')) return json({ data: [{ locationId: 'TEST-WORKER' }] })
+        return products()
+      }),
+    )
+    const worker = { cache: sqlCache(openSqlite(':memory:')), fillLimit: 0 }
+    const items = ['a', 'b', 'c'].map((id) => item({ id, basePrice: 200 }))
+    const s = { ...store('ralphs'), id: 'test:worker-ralphs' }
+
+    expect((await quotePrices(worker, s, items)).get('a')?.source).toBe('estimate')
+    expect(products).not.toHaveBeenCalled()
+
+    // Two items per run: the first run takes two, the next the last one, and a third finds nothing due.
+    expect(await refreshPrices(worker.cache, items, 2)).toBe(2)
+    expect(await refreshPrices(worker.cache, items, 2)).toBe(1)
+    expect(await refreshPrices(worker.cache, items, 2)).toBe(0)
+    expect(products).toHaveBeenCalledTimes(3)
+
+    const quotes = await quotePrices(worker, s, items)
+    expect([...quotes.values()].map((q) => [q.itemId, q.price, q.source])).toEqual([
+      ['a', 299, 'live'],
+      ['b', 299, 'live'],
+      ['c', 299, 'live'],
+    ])
+    expect(s.priceSource).toBe('live')
   })
 
   it('does not call the API for non-Kroger stores', async () => {
@@ -182,7 +215,7 @@ describe('live prices', () => {
     vi.stubEnv('KROGER_CLIENT_SECRET', 'secret')
     const f = vi.fn()
     vi.stubGlobal('fetch', f)
-    await quotePrices(store('vons'), [item({})])
+    await quotePrices(env(), store('vons'), [item({})])
     expect(f).not.toHaveBeenCalled()
   })
 })

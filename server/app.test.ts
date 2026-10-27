@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogItem, PlanRequest, Recipe, SwapOption, WeekPlan } from '../shared/domain.ts'
-import { openAccounts } from './accounts.ts'
+import { accountsIn } from './accounts.ts'
 import { createApp } from './app.ts'
+import { sqlCache } from './db.ts'
 import { quotePrices } from './prices.ts'
+import { openSqlite } from './sqlite.ts'
 import type { StoreRecord } from './stores.ts'
 
 const pasta: CatalogItem = {
@@ -60,14 +62,15 @@ const store: StoreRecord = {
   lon: -118.44,
 }
 
+const sql = openSqlite(':memory:')
 const recipes = [recipe('1'), recipe('2'), recipe('3')]
 const app = createApp({
   catalog: async () => [pasta],
   recipes: async () => recipes,
   recipe: async (id) => recipes.find((r) => r.id === id),
   findStores: async (zip) => (zip === '90024' ? [{ ...store }] : []),
-  quotePrices,
-  accounts: openAccounts(':memory:'),
+  quotePrices: (s, items, ref) => quotePrices({ cache: sqlCache(sql), fillLimit: Infinity }, s, items, ref),
+  accounts: accountsIn(sql),
 })
 
 const body = (over: Partial<PlanRequest['settings']> = {}): PlanRequest => ({

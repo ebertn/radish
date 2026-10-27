@@ -1,9 +1,8 @@
 // Nearby supermarkets for a ZIP: zippopotam.us for the ZIP centroid, Nominatim for the stores.
-// Results are cached per ZIP on disk, so Nominatim sees at most a couple of requests per new ZIP.
+// Results are cached per ZIP, so Nominatim sees at most a couple of requests per new ZIP.
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { Store } from '../shared/domain.ts'
+import type { Cache } from './db.ts'
 
 export interface Chain {
   key: string
@@ -184,7 +183,6 @@ export function storesFromPlaces(places: NominatimPlace[], lat: number, lon: num
 // ---------- Network ----------
 
 const USER_AGENT = 'TapCook/0.1 (weekly dinner planner; https://github.com/tapcook; dev@tapcook.app)'
-const CACHE_DIR = join(process.cwd(), 'data', 'cache', 'stores')
 const CACHE_TTL_MS = 30 * 24 * 3600 * 1000
 
 // Nominatim's usage policy: at most one request per second, from the whole process.
@@ -235,33 +233,14 @@ async function searchSupermarkets(lat: number, lon: number, d: number): Promise<
   })
 }
 
-const cachePath = (zip: string) => join(CACHE_DIR, `${zip}.json`)
-
-interface CacheFile {
-  fetchedAt: number
-  stores: StoreRecord[]
-}
-
-async function readCache(zip: string): Promise<CacheFile | null> {
-  try {
-    return JSON.parse(await readFile(cachePath(zip), 'utf8')) as CacheFile
-  } catch {
-    return null
-  }
-}
-
-async function writeCache(zip: string, stores: StoreRecord[]): Promise<void> {
-  await mkdir(CACHE_DIR, { recursive: true })
-  const file: CacheFile = { fetchedAt: Date.now(), stores }
-  await writeFile(cachePath(zip), JSON.stringify(file, null, 2))
-}
+const storesKey = (zip: string) => `stores:${zip}`
 
 const inflight = new Map<string, Promise<StoreRecord[]>>()
 
-export async function findStores(zip: string): Promise<StoreRecord[]> {
+export async function findStores(cache: Cache, zip: string): Promise<StoreRecord[]> {
   if (!/^\d{5}$/.test(zip)) throw new StoreLookupError('ZIP must be 5 digits', 400)
-  const cached = await readCache(zip)
-  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached.stores
+  const cached = await cache.get<StoreRecord[]>(storesKey(zip))
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.value
   const pending = inflight.get(zip)
   if (pending) return pending
   const task = (async () => {
@@ -273,7 +252,7 @@ export async function findStores(zip: string): Promise<StoreRecord[]> {
       places = places.concat(await searchSupermarkets(lat, lon, 0.2))
       stores = storesFromPlaces(places, lat, lon)
     }
-    await writeCache(zip, stores)
+    await cache.put(storesKey(zip), stores)
     return stores
   })()
   inflight.set(zip, task)
@@ -284,20 +263,13 @@ export async function findStores(zip: string): Promise<StoreRecord[]> {
   }
 }
 
-export async function findStore(zip: string, storeId: string): Promise<StoreRecord | null> {
-  const stores = await findStores(zip)
-  return stores.find((s) => s.id === storeId) ?? null
-}
-
 // Persist a change to one store (e.g. priceSource turning 'live') in the ZIP's cached list.
-export async function updateCachedStore(zip: string, store: StoreRecord): Promise<void> {
-  const cached = await readCache(zip)
-  if (!cached) return
-  const i = cached.stores.findIndex((s) => s.id === store.id)
-  if (i < 0) return
-  cached.stores[i] = store
-  await mkdir(CACHE_DIR, { recursive: true })
-  await writeFile(cachePath(zip), JSON.stringify(cached, null, 2))
+export async function updateCachedStore(cache: Cache, zip: string, store: StoreRecord): Promise<void> {
+  const cached = await cache.get<StoreRecord[]>(storesKey(zip))
+  const i = cached?.value.findIndex((s) => s.id === store.id) ?? -1
+  if (!cached || i < 0) return
+  cached.value[i] = store
+  await cache.put(storesKey(zip), cached.value, cached.at)
 }
 
 export const publicStore = ({ lat: _lat, lon: _lon, ...store }: StoreRecord): Store => store

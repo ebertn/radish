@@ -1,9 +1,8 @@
 // Package prices for one store: an estimate from the chain's price index, or live Kroger prices
 // for Kroger banners when API credentials are configured.
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { CatalogItem, Cents, ItemId, PriceQuote, Store } from '../shared/domain.ts'
+import type { Cache } from './db.ts'
 import { chainByKey, haversineKm, priceIndexFor } from './stores.ts'
 
 // ---------- Estimate ----------
@@ -143,17 +142,26 @@ export function nearestLocation(locations: KrogerLocation[], lat: number | undef
 // ---------- Kroger API client ----------
 
 const KROGER = 'https://api.kroger.com/v1'
-const CACHE_DIR = join(process.cwd(), 'data', 'cache', 'prices')
-const DAY_MS = 24 * 3600 * 1000
+const HOUR_MS = 3600 * 1000
+const DAY_MS = 24 * HOUR_MS
+/** A cached price this old is fetched again. */
+const REFRESH_AFTER_MS = 20 * HOUR_MS
+/** A cached price this old is no longer quoted. */
+const USABLE_FOR_MS = 3 * DAY_MS
+
+interface Credentials {
+  id: string
+  secret: string
+}
 
 let token: { value: string; expiresAt: number } | null = null
 
-async function krogerToken(id: string, secret: string): Promise<string> {
+async function krogerToken({ id, secret }: Credentials): Promise<string> {
   if (token && token.expiresAt > Date.now() + 60_000) return token.value
   const res = await fetch(`${KROGER}/connect/oauth2/token`, {
     method: 'POST',
     headers: {
-      Authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString('base64')}`,
+      Authorization: `Basic ${btoa(`${id}:${secret}`)}`,
       'Content-Type': 'application/x-www-form-urlencoded',
     },
     body: 'grant_type=client_credentials&scope=product.compact',
@@ -164,9 +172,9 @@ async function krogerToken(id: string, secret: string): Promise<string> {
   return token.value
 }
 
-async function krogerGet<T>(path: string, params: Record<string, string>, bearer: string): Promise<T> {
+async function krogerGet<T>(path: string, params: Record<string, string>, creds: Credentials): Promise<T> {
   const res = await fetch(`${KROGER}${path}?${new URLSearchParams(params)}`, {
-    headers: { Authorization: `Bearer ${bearer}`, Accept: 'application/json' },
+    headers: { Authorization: `Bearer ${await krogerToken(creds)}`, Accept: 'application/json' },
     signal: AbortSignal.timeout(8000),
   })
   if (!res.ok) throw new Error(`Kroger ${path} ${res.status}`)
@@ -175,23 +183,15 @@ async function krogerGet<T>(path: string, params: Record<string, string>, bearer
 
 type LiveStore = Store & { lat?: number; lon?: number }
 
-async function readJson<T>(file: string): Promise<T | null> {
-  try {
-    return JSON.parse(await readFile(file, 'utf8')) as T
-  } catch {
-    return null
-  }
-}
+const pricesKey = (locationId: string) => `kroger-prices:${locationId}`
 
-async function writeJson(file: string, value: unknown): Promise<void> {
-  await mkdir(CACHE_DIR, { recursive: true })
-  await writeFile(file, JSON.stringify(value))
-}
+type PriceCache = Record<ItemId, { price: Cents | null; at: number }>
 
-async function krogerLocationId(store: LiveStore, banner: string, bearer: string): Promise<string | null> {
-  const file = join(CACHE_DIR, `location-${store.id.replace(/[^a-z0-9]+/gi, '_')}.json`)
-  const cached = await readJson<{ locationId: string | null; at: number }>(file)
-  if (cached && Date.now() - cached.at < 30 * DAY_MS) return cached.locationId
+// Also registers the location's price cache, which refreshPrices keeps filled.
+async function krogerLocationId(cache: Cache, store: LiveStore, banner: string, creds: Credentials): Promise<string | null> {
+  const key = `kroger-location:${store.id}`
+  const cached = await cache.get<string | null>(key)
+  if (cached && Date.now() - cached.at < 30 * DAY_MS) return cached.value
   const zip = /\b(\d{5})\b(?!.*\d{5})/.exec(store.address)?.[1]
   const near: Record<string, string> = zip
     ? { 'filter.zipCode.near': zip }
@@ -199,14 +199,13 @@ async function krogerLocationId(store: LiveStore, banner: string, bearer: string
       ? { 'filter.latLong.near': `${store.lat},${store.lon}` }
       : {}
   if (!Object.keys(near).length) return null
-  let { data } = await krogerGet<{ data: KrogerLocation[] }>('/locations', { ...near, 'filter.chain': banner, 'filter.limit': '10' }, bearer)
-  if (!data.length) ({ data } = await krogerGet<{ data: KrogerLocation[] }>('/locations', { ...near, 'filter.limit': '10' }, bearer))
+  let { data } = await krogerGet<{ data: KrogerLocation[] }>('/locations', { ...near, 'filter.chain': banner, 'filter.limit': '10' }, creds)
+  if (!data.length) ({ data } = await krogerGet<{ data: KrogerLocation[] }>('/locations', { ...near, 'filter.limit': '10' }, creds))
   const locationId = nearestLocation(data, store.lat, store.lon)?.locationId ?? null
-  await writeJson(file, { locationId, at: Date.now() })
+  await cache.put(key, locationId)
+  if (locationId && !(await cache.get(pricesKey(locationId)))) await cache.put(pricesKey(locationId), {})
   return locationId
 }
-
-type PriceCache = Record<ItemId, { price: Cents | null; at: number }>
 
 // Kroger search matches every word, so "large eggs dozen" finds nothing while "eggs" works.
 // Try the specific term first, then the shopping-list name, then its last word.
@@ -225,43 +224,64 @@ async function mapLimit<T>(xs: T[], limit: number, fn: (x: T) => Promise<void>):
   )
 }
 
-async function liveQuotes(store: LiveStore, banner: string, items: CatalogItem[], id: string, secret: string): Promise<Map<ItemId, Cents>> {
-  const out = new Map<ItemId, Cents>()
-  const bearer = await krogerToken(id, secret)
-  const locationId = await krogerLocationId(store, banner, bearer)
-  if (!locationId) return out
-  const file = join(CACHE_DIR, `kroger-${locationId}.json`)
-  const cache = (await readJson<PriceCache>(file)) ?? {}
+// Fetches up to `limit` of the items whose price is missing or due a refresh, oldest first. Each item
+// costs up to searchTerms(item).length requests. Resolves to the number of items attempted.
+async function fillPrices(cache: Cache, locationId: string, items: CatalogItem[], creds: Credentials, limit: number): Promise<number> {
+  const prices = (await cache.get<PriceCache>(pricesKey(locationId)))?.value ?? {}
   const now = Date.now()
-  const stale = items.filter((it) => !(cache[it.id] && now - cache[it.id]!.at < DAY_MS))
-  await mapLimit(stale, 8, async (item) => {
+  const due = items
+    .filter((it) => !(prices[it.id] && now - prices[it.id]!.at < REFRESH_AFTER_MS))
+    .sort((a, b) => (prices[a.id]?.at ?? 0) - (prices[b.id]?.at ?? 0))
+    .slice(0, limit)
+  if (!due.length) return 0
+  // Six at a time: Workers allow six open connections per request.
+  await mapLimit(due, 6, async (item) => {
     try {
       let price: Cents | null = null
       for (const term of searchTerms(item)) {
         const { data } = await krogerGet<{ data: KrogerProduct[] }>(
           '/products',
           { 'filter.term': term, 'filter.locationId': locationId, 'filter.limit': '10' },
-          bearer,
+          creds,
         )
         price = selectKrogerPrice(item, data)
         if (price !== null) break
       }
-      cache[item.id] = { price, at: Date.now() }
+      prices[item.id] = { price, at: Date.now() }
     } catch {
-      // Not cached: retried on the next plan; this item falls back to the estimate.
+      // Left as it was: retried on the next fill; meanwhile this item keeps its older price or the estimate.
     }
   })
-  if (stale.length) await writeJson(file, cache)
+  await cache.put(pricesKey(locationId), prices)
+  return due.length
+}
+
+export interface PriceEnv {
+  cache: Cache
+  /**
+   * How many due prices one quote fetches before answering. The Node server fills them all; a Worker can't
+   * (50 subrequests per request on the free plan), so it passes 0 and its cron runs refreshPrices instead.
+   */
+  fillLimit: number
+}
+
+async function liveQuotes(env: PriceEnv, store: LiveStore, banner: string, items: CatalogItem[], creds: Credentials): Promise<Map<ItemId, Cents>> {
+  const out = new Map<ItemId, Cents>()
+  const locationId = await krogerLocationId(env.cache, store, banner, creds)
+  if (!locationId) return out
+  if (env.fillLimit > 0) await fillPrices(env.cache, locationId, items, creds, env.fillLimit)
+  const prices = (await env.cache.get<PriceCache>(pricesKey(locationId)))?.value ?? {}
+  const now = Date.now()
   for (const it of items) {
-    const c = cache[it.id]
-    if (c?.price != null && now - c.at < DAY_MS) out.set(it.id, c.price)
+    const c = prices[it.id]
+    if (c?.price != null && now - c.at < USABLE_FOR_MS) out.set(it.id, c.price)
   }
   return out
 }
 
-// ---------- Entry point ----------
+// ---------- Entry points ----------
 
-const krogerCredentials = () => {
+const krogerCredentials = (): Credentials | null => {
   const id = process.env.KROGER_CLIENT_ID
   const secret = process.env.KROGER_CLIENT_SECRET
   return id && secret ? { id, secret } : null
@@ -269,20 +289,21 @@ const krogerCredentials = () => {
 
 export const canQuoteLive = (store: Store): boolean => Boolean(krogerCredentials() && chainByKey(store.chain)?.krogerBanner)
 
-async function tryLiveQuotes(store: LiveStore, items: CatalogItem[]): Promise<Map<ItemId, Cents>> {
+async function tryLiveQuotes(env: PriceEnv, store: LiveStore, items: CatalogItem[]): Promise<Map<ItemId, Cents>> {
   const banner = chainByKey(store.chain)?.krogerBanner
   const creds = krogerCredentials()
   if (!banner || !creds) return new Map()
+  const quote = () =>
+    liveQuotes(env, store, banner, items, creds).catch((err) => {
+      console.warn(`live prices unavailable for ${store.name}: ${(err as Error).message}`)
+      return new Map<ItemId, Cents>()
+    })
+  if (env.fillLimit === 0) return quote()
   // A cold cache takes about a minute to fill. Wait briefly, then plan with estimates while the fill finishes
   // in the background; the next plan gets live prices. One fill per store at a time.
   let fill = inFlight.get(store.id)
   if (!fill) {
-    fill = liveQuotes(store, banner, items, creds.id, creds.secret)
-      .catch((err) => {
-        console.warn(`live prices unavailable for ${store.name}: ${(err as Error).message}`)
-        return new Map<ItemId, Cents>()
-      })
-      .finally(() => inFlight.delete(store.id))
+    fill = quote().finally(() => inFlight.delete(store.id))
     inFlight.set(store.id, fill)
   }
   const timeout = new Promise<Map<ItemId, Cents>>((resolve) => setTimeout(() => resolve(new Map()), LIVE_WAIT_MS).unref())
@@ -295,19 +316,31 @@ const inFlight = new Map<string, Promise<Map<ItemId, Cents>>>()
 // Sets store.priceSource to 'live' when at least one quote came from the live API.
 // For a store without live prices, `reference` (a nearby Kroger banner) anchors the estimate to today's
 // shelf prices: its live price scaled by the ratio of the two chains' price indexes.
-export async function quotePrices(store: LiveStore, items: CatalogItem[], reference?: LiveStore): Promise<Map<ItemId, PriceQuote>> {
+export async function quotePrices(env: PriceEnv, store: LiveStore, items: CatalogItem[], reference?: LiveStore): Promise<Map<ItemId, PriceQuote>> {
   const quotes = new Map<ItemId, PriceQuote>()
   for (const item of items) quotes.set(item.id, estimateQuote(store, item))
 
-  const live = await tryLiveQuotes(store, items)
+  const live = await tryLiveQuotes(env, store, items)
   for (const [itemId, price] of live) quotes.set(itemId, { itemId, price, source: 'live' })
   store.priceSource = live.size > 0 ? 'live' : 'estimate'
 
   if (live.size === 0 && reference && reference.id !== store.id) {
     const ratio = priceIndexFor(store) / priceIndexFor(reference)
-    for (const [itemId, price] of await tryLiveQuotes(reference, items)) {
+    for (const [itemId, price] of await tryLiveQuotes(env, reference, items)) {
       quotes.set(itemId, { itemId, price: shelfPrice(price * ratio), source: 'estimate' })
     }
   }
   return quotes
+}
+
+/** Fetches up to `limit` due prices across every Kroger location a quote has looked up. Run by the Worker's cron. */
+export async function refreshPrices(cache: Cache, items: CatalogItem[], limit: number): Promise<number> {
+  const creds = krogerCredentials()
+  if (!creds) return 0
+  let attempted = 0
+  for (const key of await cache.keys('kroger-prices:')) {
+    if (attempted >= limit) break
+    attempted += await fillPrices(cache, key.slice('kroger-prices:'.length), items, creds, limit - attempted)
+  }
+  return attempted
 }

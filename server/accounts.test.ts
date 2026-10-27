@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { openAccounts } from './accounts.ts'
+import { accountsIn } from './accounts.ts'
 import { createApp } from './app.ts'
+import { openSqlite } from './sqlite.ts'
 
 // A fresh database per test: every browser shares the one household account, so tests can't share a DB.
 function client() {
-  const accounts = openAccounts(':memory:')
+  const accounts = accountsIn(openSqlite(':memory:'))
   const app = createApp({
     catalog: async () => [],
     recipes: async () => [],
