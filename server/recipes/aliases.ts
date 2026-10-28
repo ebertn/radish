@@ -288,6 +288,14 @@ export const ALIASES: Record<string, ItemId | null> = {
   'cooked turkey': 'ground-turkey',
   'ground veal': 'ground-beef',
   tuna: 'tuna-steak',
+  // "oil-packed tuna": ties go to the earliest word, which would be the oil.
+  'canned tuna': 'canned-tuna',
+  sardine: 'canned-tuna', // another tin of fish, at about the same price
+  'tuna in oil': 'canned-tuna',
+  'pepper jack': 'monterey-jack',
+  katsuobushi: 'anchovies',
+  'bonito flake': 'anchovies',
+  kashk: 'greek-yogurt',
   sausage: 'italian-sausage',
   lamb: 'lamb-leg',
   'lamb steak': 'lamb-chops',

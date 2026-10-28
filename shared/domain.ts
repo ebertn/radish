@@ -68,7 +68,7 @@ export const ingredientPhoto = (item: Pick<CatalogItem, 'id' | 'aisle'>) => (ite
 
 // The slice of a recipe the planner reads. Browsers that plan locally download only this.
 export const PLAN_RECIPE_FIELDS = ['id', 'title', 'image', 'rating', 'ratingCount', 'published', 'totalMinutes', 'cuisine', 'diet', 'allergens', 'avoid', 'equipment', 'styles', 'kidFriendly', 'roundness', 'sides'] as const
-export type PlanRecipe = Pick<Recipe, (typeof PLAN_RECIPE_FIELDS)[number]> & { ingredients: Pick<RecipeIngredient, 'name' | 'itemId' | 'qtyPerServing'>[] }
+export type PlanRecipe = Pick<Recipe, (typeof PLAN_RECIPE_FIELDS)[number]> & { ingredients: Pick<RecipeIngredient, 'name' | 'itemId' | 'qtyPerServing' | 'also'>[] }
 
 // Per serving, as NYT publishes it: calories in kcal, the rest in grams.
 export interface Macros {
@@ -91,6 +91,7 @@ export interface RecipeIngredient {
   unit: string // "cup", "tbsp", "oz", "clove", "" for bare counts
   itemId: ItemId | null // null = unmatched; costed at 0, still shown
   qtyPerServing: number // in the catalog item's base unit, for costing; 0 when unquantified
+  also?: ItemId[] // other items the line names, for tags only: "Lime wedges, sour cream, queso fresco, for serving"
   unmatched?: true // a quantified line no catalog item matched ("2 squabs"): its protein shows only in NYT's macros
   part?: string // in a dinner made of two recipes, which one this line belongs to: "Rice"
 }

@@ -28,6 +28,8 @@ export function tokens(text: string): string[] {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/\([^)]*\)/g, ' ')
+    // How it's packed, not what it is: \"oil-packed anchovies\" and \"tuna in olive oil\" are fish, not oil.
+    .replace(/\boil[- ]packed\b|\b(?:packed )?in (?:olive )?oil\b/g, ' ')
     .replace(/[^a-z\s-]/g, ' ')
     .replace(/-/g, ' ')
     .split(/\s+/)

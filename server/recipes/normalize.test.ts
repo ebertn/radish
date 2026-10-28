@@ -35,6 +35,12 @@ describe('parseIngredientLine', () => {
     expect(parseIngredientLine('⅔ cup grated Parmesan')).toMatchObject({ amount: 2 / 3, unit: 'cup', name: 'Parmesan' })
   })
 
+  it('reads the unit when a metric amount follows a slash or \"packed\" comes first', () => {
+    expect(parseIngredientLine('2 tablespoons/30 milliliters vegetable oil')).toMatchObject({ amount: 2, unit: 'tbsp', name: 'vegetable oil' })
+    expect(parseIngredientLine('4 cups/4 ounces baby spinach')).toMatchObject({ amount: 4, unit: 'cup', name: 'baby spinach' })
+    expect(parseIngredientLine('3 lightly packed cups basil leaves')).toMatchObject({ amount: 3, unit: 'cup', name: 'basil leaves' })
+  })
+
   it('takes the midpoint of a range', () => {
     expect(parseIngredientLine('1 to 2 tablespoons lemon juice')).toMatchObject({ amount: 1.5, unit: 'tbsp' })
     expect(parseIngredientLine('1-2 cups rice')).toMatchObject({ amount: 1.5, unit: 'cup' })

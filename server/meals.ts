@@ -1,7 +1,7 @@
 // Turns mains into dinners. A main that's a dinner on its own plans as is; one that isn't (a salmon fillet,
 // a bowl of pasta) is paired with the sides that best round out the plate and suit its flavors. A pairing
 // is one recipe to the rest of the app: merged ingredients, one timeline, one id ("<main>+<side>[+<side>]").
-import type { CatalogItem, DietLevel, RecipeId, ItemId, Level, Phase, Recipe, RecipeIngredient, SideRef } from '../shared/domain.ts'
+import type { CatalogItem, DietLevel, EatingStyle, RecipeId, ItemId, Level, Phase, Recipe, RecipeIngredient, SideRef } from '../shared/domain.ts'
 import { balance, coverage, isRounded, PARTS, type Plate, plateOf } from '../shared/plate.ts'
 import { BASICS } from './basics.ts'
 
@@ -119,7 +119,7 @@ export function combine(main: Recipe, sides: Side[], roundness: number): Recipe 
     diet: all.map((r) => r.diet).reduce(looser),
     allergens: union((r) => r.allergens),
     avoid: union((r) => r.avoid),
-    styles: main.styles.filter((st) => sides.every((s) => s.recipe.styles.includes(st))),
+    styles: plateStyles(main, sides),
     difficulty: all.map((r) => r.difficulty).reduce(harder),
     cleanup: all.map((r) => r.cleanup).reduce(harder),
     kidFriendly: all.every((r) => r.kidFriendly),
@@ -127,6 +127,13 @@ export function combine(main: Recipe, sides: Side[], roundness: number): Recipe 
     sides: sides.map((s): SideRef => ({ id: s.recipe.id, title: s.recipe.title, short: s.short, image: s.recipe.image, course: s.recipe.course, url: s.recipe.url, totalMinutes: s.recipe.totalMinutes })),
     roundness,
   }
+}
+
+// Carb styles hold for the plate, not each part: a lower-carb main with a lower-carb side can add up past the line.
+const CARB_LIMIT: Partial<Record<EatingStyle, number>> = { lowerCarb: 30, keto: 12 }
+function plateStyles(main: Recipe, sides: Side[]): EatingStyle[] {
+  const carbs = sumMacros([main, ...sides.map((s) => s.recipe)])?.carbs
+  return main.styles.filter((st) => sides.every((s) => s.recipe.styles.includes(st)) && (carbs === undefined || carbs <= (CARB_LIMIT[st] ?? Infinity)))
 }
 
 export interface Pairing {

@@ -149,7 +149,7 @@ export function planSlice(recipes: Recipe[], now: number): PlanRecipe[] {
     .filter((r) => r.published >= since)
     .map((r): PlanRecipe => {
       const out = Object.fromEntries(PLAN_RECIPE_FIELDS.map((f) => [f, r[f]])) as Omit<PlanRecipe, 'ingredients'>
-      return { ...out, ingredients: r.ingredients.filter((i) => i.itemId).map(({ name, itemId, qtyPerServing }) => ({ name, itemId, qtyPerServing })) }
+      return { ...out, ingredients: r.ingredients.filter((i) => i.itemId || i.also).map(({ name, itemId, qtyPerServing, also }) => ({ name, itemId, qtyPerServing, ...(also ? { also } : {}) })) }
     })
 }
 

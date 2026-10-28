@@ -26,13 +26,13 @@ const DIET_RANK: DietLevel[] = ['meat', 'fish', 'vegetarian', 'vegan']
 // Safety net for lines the catalog didn't match: name words that cap the diet.
 const NAME_DIET: [DietLevel, RegExp][] = [
   ['meat', /\b(?:chicken|beef|pork|lamb|veal|bacon|pancetta|prosciutto|ham|sausages?|chorizo|turkey|duck|lard|gelatin|guanciale|salami|pepperoni|bone broth|oxtail|brisket|steak)\b/i],
-  ['fish', /\b(?:fish|anchov(?:y|ies)|shrimp|prawns?|salmon|tuna|cod|clams?|mussels?|scallops?|squid|crab|lobster|oyster sauce|dashi|bonito|sardines?|halibut|tilapia|trout)\b/i],
-  ['vegetarian', /\b(?:butter|cheese|milk|cream|yogurt|eggs?|honey|parmesan|ghee|mayonnaise|feta|ricotta|mozzarella|buttermilk)\b/i],
+  ['fish', /\b(?:fish|katsuobushi|anchov(?:y|ies)|shrimp|prawns?|salmon|tuna|cod|clams?|mussels?|scallops?|squid|crab|lobster|oyster sauce|dashi|bonito|sardines?|halibut|tilapia|trout)\b/i],
+  ['vegetarian', /\b(?:butter|kashk|cheese|milk|cream|yogurt|eggs?|honey|parmesan|ghee|mayonnaise|feta|ricotta|mozzarella|buttermilk)\b/i],
 ]
 const VEG_STOCK = /\b(?:vegetable|veggie|mushroom)\s+(?:stock|broth)\b|\bplant-based\b|\bvegan\b|\bnondairy\b|\bnon-dairy\b|\bcoconut milk\b|\b(?:oat|almond|soy) milk\b|\bpeanut butter\b|\bbutter beans?\b|\bcocoa butter\b/gi
 
-export function deriveDiet(ingredients: RecipeIngredient[], items: (CatalogItem | null)[]): DietLevel {
-  let rank = DIET_RANK.length - 1
+export function deriveDiet(ingredients: RecipeIngredient[], items: (CatalogItem | null)[], also: CatalogItem[] = []): DietLevel {
+  let rank = Math.min(DIET_RANK.length - 1, ...also.map((i) => DIET_RANK.indexOf(i.diet)))
   ingredients.forEach((ing, i) => {
     const item = items[i]
     let level: DietLevel = item?.diet ?? 'vegan'
@@ -50,8 +50,8 @@ export function union<T extends string>(lists: T[][]): T[] {
 }
 
 // Item ids or names that rule a recipe out of a style.
-const STARCH = /\b(?:rice|pasta|spaghetti|noodles?|bread|tortillas?|flour|potato(?:es)?|couscous|quinoa|farro|oats?|corn|polenta|buns?|pita|naan|gnocchi|orzo|barley|bulgur|sugar|honey|maple|beans?|lentils?|chickpeas?)\b/i
-const NOT_PALEO = /\b(?:rice|pasta|spaghetti|noodles?|bread|tortillas?|flour|couscous|quinoa|farro|oats?|corn|polenta|buns?|pita|gnocchi|orzo|barley|bulgur|sugar|beans?|lentils?|chickpeas?|peanuts?|tofu|tempeh|soy|miso|cheese|milk|cream|yogurt|butter|edamame|peas?)\b/i
+const STARCH = /\b(?:rice|pasta|spaghetti|noodles?|bread|breadcrumbs?|panko|tortillas?|flour|potato(?:es)?|couscous|quinoa|farro|oats?|corn|polenta|buns?|pita|naan|gnocchi|orzo|barley|bulgur|sugar|honey|maple|beans?|lentils?|chickpeas?)\b/i
+const NOT_PALEO = /(?<!sweet )\bpotato(?:es)?\b|\b(?:rice|pasta|spaghetti|noodles?|bread|breadcrumbs?|panko|tortillas?|flour|couscous|quinoa|farro|oats?|corn|polenta|buns?|pita|gnocchi|orzo|barley|bulgur|sugar|beans?|lentils?|chickpeas?|peanuts?|tofu|tempeh|soy|miso|cheese|milk|cream|yogurt|butter|edamame|peas?)\b/i
 const MEDITERRANEAN_CUISINES = /\b(?:greek|italian|middle eastern|mediterranean|spanish|turkish|moroccan|lebanese|israeli|levantine|north african|tunisian|provencal|southern european|cypriot|syrian|palestinian)\b/i
 const RED_MEAT = /^(?:beef|pork|lamb|bacon|sausage|ground-beef|ground-pork|steak|chorizo|ham)/
 
