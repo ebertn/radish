@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import type { Allergen, Avoidable, Diet, DinnerTime, EatingStyle, Equipment, HealthLevel, IsoDate, Weekday } from '../../../shared/domain'
+import type { Allergen, Avoidable, Diet, DinnerTime, EatingStyle, Equipment, HealthLevel, IsoDate, Store, Weekday } from '../../../shared/domain'
 import { HEALTH } from '../../../shared/health'
 import { Chip, Segmented, Slider, Stepper, Toggle } from '../components/Controls'
 import { SearchIcon, ShuffleIcon, UpDownIcon } from '../components/Icons'
@@ -92,8 +92,10 @@ function healthRules(level: HealthLevel): string {
 export const BUDGET_MIN = 2000
 export const BUDGET_MAX = 10500
 
-export function storeLabel(name: string, priceSource: 'live' | 'estimate') {
-  return priceSource === 'estimate' ? `${name} (est.)` : name
+export const priceIndexText = (index: number) => `${index.toFixed(2).replace(/0$/, '')}×`
+
+export function storeLabel(store: Pick<Store, 'name' | 'priceSource' | 'priceIndex'>) {
+  return store.priceSource === 'estimate' ? `${store.name} (${priceIndexText(store.priceIndex)})` : store.name
 }
 
 export function Plan({ weeks, index, onIndex }: { weeks: IsoDate[]; index: number; onIndex: (i: number) => void }) {
@@ -322,7 +324,7 @@ function PlanBody({ weekStart }: { weekStart: IsoDate }) {
           />
         </label>
         <button type="button" className="store-btn" disabled={!stores?.length} onClick={() => openSheet('store-picker')}>
-          {store ? storeLabel(store.name, store.priceSource) : stores ? (stores.length ? 'Pick a store' : 'No stores found nearby') : /^\d{5}$/.test(s.zip) ? 'Finding stores…' : 'Enter your ZIP'}
+          {store ? storeLabel(store) : stores ? (stores.length ? 'Pick a store' : 'No stores found nearby') : /^\d{5}$/.test(s.zip) ? 'Finding stores…' : 'Enter your ZIP'}
           <UpDownIcon size={16} />
         </button>
         <button type="button" className="text-link" onClick={() => openSheet('missing-store')}>

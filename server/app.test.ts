@@ -61,6 +61,7 @@ const store: StoreRecord = {
   address: '1000 Glendon Avenue, Los Angeles, California 90024',
   distanceKm: 0.3,
   priceSource: 'estimate',
+  priceIndex: 0.92,
   logo: null,
   lat: 34.06,
   lon: -118.44,

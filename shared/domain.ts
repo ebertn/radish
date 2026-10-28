@@ -169,6 +169,7 @@ export interface Store {
   address: string
   distanceKm: number
   priceSource: PriceSource
+  priceIndex: number // estimated shelf prices relative to the national average: 1.3 for Whole Foods
   logo: string | null // URL or null
 }
 

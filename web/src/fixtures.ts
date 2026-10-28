@@ -442,9 +442,9 @@ export async function fixtureRecipe(id: RecipeId): Promise<Recipe> {
 // ---------- Stores ----------
 
 const STORES: Store[] = [
-  { id: 'osm:way/101', name: 'Whole Foods Market', chain: 'whole-foods', address: '11737 San Vicente Blvd', distanceKm: 1.4, priceSource: 'estimate', logo: null },
-  { id: 'kroger:70300022', name: 'Ralphs', chain: 'ralphs', address: '10861 Weyburn Ave', distanceKm: 1.9, priceSource: 'live', logo: null },
-  { id: 'osm:way/102', name: "Trader Joe's", chain: 'trader-joes', address: '10850 National Blvd', distanceKm: 3.2, priceSource: 'estimate', logo: null },
+  { id: 'osm:way/101', name: 'Whole Foods Market', chain: 'whole-foods', address: '11737 San Vicente Blvd', distanceKm: 1.4, priceSource: 'estimate',  priceIndex: 1.3, logo: null },
+  { id: 'kroger:70300022', name: 'Ralphs', chain: 'ralphs', address: '10861 Weyburn Ave', distanceKm: 1.9, priceSource: 'live', priceIndex: 1.05, logo: null },
+  { id: 'osm:way/102', name: "Trader Joe's", chain: 'trader-joes', address: '10850 National Blvd', distanceKm: 3.2, priceSource: 'estimate', priceIndex: 0.92, logo: null },
 ]
 
 export async function fixtureStores(zip: string): Promise<Store[]> {

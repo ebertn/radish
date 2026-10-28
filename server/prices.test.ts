@@ -31,6 +31,7 @@ const store = (chain: string): Store => ({
   address: '10861 Weyburn Avenue, Los Angeles, California 90024',
   distanceKm: 0.3,
   priceSource: 'estimate',
+  priceIndex: 1,
   logo: null,
 })
 

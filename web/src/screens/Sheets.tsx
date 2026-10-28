@@ -11,7 +11,7 @@ import { back, openSheet, push, useNav } from '../nav'
 import { setState, updateSettings, useApp, type RecipeRef } from '../state'
 import { listText, useStore } from './Grocery'
 import { removeDinner, swapDinner } from './Home'
-import { storeLabel } from './Plan'
+import { priceIndexText, storeLabel } from './Plan'
 import { shoppingDate } from './shopping'
 
 // Keeps a sheet's payload while it animates closed (the overlay is already gone by then).
@@ -288,9 +288,9 @@ function StorePickerSheet() {
               }}
             >
               <span>
-                {storeLabel(st.name, st.priceSource)}
+                {storeLabel(st)}
                 <small>
-                  {st.address} · {(st.distanceKm * 0.621).toFixed(1)} mi · {st.priceSource === 'live' ? 'Live prices' : 'Estimated prices'}
+                  {st.address} · {(st.distanceKm * 0.621).toFixed(1)} mi · {st.priceSource === 'live' ? 'Live prices' : `Estimated at ${priceIndexText(st.priceIndex)} the national average`}
                 </small>
               </span>
               {st.id === storeId && <CheckIcon size={20} />}

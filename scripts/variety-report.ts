@@ -10,7 +10,7 @@ import { loadMeals } from '../server/recipes/index.ts'
 const [weeks = 8, people = 1, budget = 10500] = process.argv.slice(2).map(Number)
 const meals = loadMeals()
 const byId = new Map(meals.map((m) => [m.id, m]))
-const store = { id: 's', name: 'Ralphs', chain: 'ralphs', address: '', distanceKm: 1, priceSource: 'estimate' as const, logo: null }
+const store = { id: 's', name: 'Ralphs', chain: 'ralphs', address: '', distanceKm: 1, priceSource: 'estimate' as const, priceIndex: 1, logo: null }
 const prices = new Map([...catalogById.values()].map((i) => [i.id, estimateQuote(store, i)]))
 const settings: Settings = {
   people, kidFriendly: false, nights: [0, 1, 2, 3, 4], maxMinutes: 'any', shoppingDay: 'auto', budget, cheapestWeek: false, diet: 'anything',

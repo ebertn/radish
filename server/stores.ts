@@ -162,6 +162,7 @@ export function storesFromPlaces(places: NominatimPlace[], lat: number, lon: num
       address: addressOf(p),
       distanceKm: Math.round(haversineKm(lat, lon, plat, plon) * 10) / 10,
       priceSource: 'estimate',
+      priceIndex: c?.priceIndex ?? DEFAULT_PRICE_INDEX,
       logo: c?.domain ? logoFor(c.domain) : null,
       lat: plat,
       lon: plon,
@@ -272,4 +273,5 @@ export async function updateCachedStore(cache: Cache, zip: string, store: StoreR
   await cache.put(storesKey(zip), cached.value, cached.at)
 }
 
-export const publicStore = ({ lat: _lat, lon: _lon, ...store }: StoreRecord): Store => store
+// Recomputed from the chain table, so stores cached before priceIndex existed (or before an index changed) show the current one.
+export const publicStore = ({ lat: _lat, lon: _lon, ...store }: StoreRecord): Store => ({ ...store, priceIndex: priceIndexFor(store) })
