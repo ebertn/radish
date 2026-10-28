@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { IsoDate, PlanRequest, Recipe, RecipeId, Settings, SwapOption, Weekday } from '../../shared/domain'
 import { getCatalog, getRecipe, getStores, postPlan, postSwapOptions } from './api'
-import { daysBetween, todayIso } from './dates'
-import { getState, setState, toggleIn, useApp, type PlanRecord, type State } from './state'
+import { daysBetween, mondayOf, todayIso } from './dates'
+import { getState, setState, toggleIn, useApp, type PlanRecord, type RecipeRef, type State } from './state'
 
 // ---------- Catalog, stores, recipes ----------
 
@@ -60,7 +60,7 @@ export function ownedKey(owned: string[]): string {
 export type PlanMode =
   | { kind: 'full' } // settings changed or first view
   | { kind: 'keepAll' } // pantry changed: same dinners, re-priced list
-  | { kind: 'swap'; day: Weekday } // planner picks the replacement
+  | { kind: 'swap'; day: Weekday; refill?: boolean } // planner picks the replacement; refill lets it pick the same main again
   | { kind: 'pick'; day: Weekday; recipeId: RecipeId } // user picked it from the swap sheet
   | { kind: 'remove'; day: Weekday }
   | { kind: 'fresh' } // "Want a completely new week?"
@@ -90,7 +90,7 @@ function requestFor(s: State, weekStart: IsoDate, mode: PlanMode): { body: PlanR
   if ((mode.kind === 'swap' || mode.kind === 'pick' || mode.kind === 'remove') && current) {
     keep = current.dinners.filter((d) => d.day !== mode.day).map((d) => ({ day: d.day, recipeId: d.recipeId }))
     const out = current.dinners.find((d) => d.day === mode.day)
-    if (mode.kind !== 'remove' && out) excluded = [...new Set([...excluded, out.recipeId])]
+    if (mode.kind !== 'remove' && !(mode.kind === 'swap' && mode.refill) && out) excluded = [...new Set([...excluded, out.recipeId])]
     if (mode.kind === 'pick') keep.push({ day: mode.day, recipeId: mode.recipeId })
     if (mode.kind === 'remove') removed = [...new Set([...removed, mode.day])]
   }
@@ -105,7 +105,7 @@ function requestFor(s: State, weekStart: IsoDate, mode: PlanMode): { body: PlanR
     weekStart,
     owned: s.owned,
     keep,
-    exclude: [...new Set([...excluded, ...nearbyDinners(s.plans, weekStart)])],
+    exclude: [...new Set([...excluded, ...nearbyDinners(s.plans, weekStart), ...s.blocked.map((b) => b.recipeId)])],
   }
   return { body, removed, excluded }
 }
@@ -242,4 +242,25 @@ export function toggleFavorite(recipe: Recipe) {
 
 export function toggleChecked(weekStart: IsoDate, itemId: string) {
   setState((s) => ({ checked: { ...s.checked, [weekStart]: toggleIn(s.checked[weekStart] ?? [], itemId) } }))
+}
+
+/** Whether a planned dinner is, or includes as a side, this recipe. */
+export const dinnerUses = (dinnerId: RecipeId, recipeId: RecipeId) => dinnerId.split('+').includes(recipeId)
+
+// Never plan this main or side again, and swap it out of this week and every later week already planned.
+export async function dontRecommend(ref: RecipeRef) {
+  setState((s) => ({ blocked: [ref, ...s.blocked.filter((b) => b.recipeId !== ref.recipeId)] }))
+  const thisWeek = mondayOf(todayIso())
+  for (const [week, rec] of Object.entries(getState().plans)) {
+    if (week < thisWeek || !rec) continue
+    // One night at a time: each swap keeps the other nights, including ones already swapped. Blocking a side
+    // leaves its main eligible, so the quesadillas can come back with a salad instead of the eggs.
+    for (const d of rec.plan.dinners) {
+      if (dinnerUses(d.recipeId, ref.recipeId)) await planWeek(week, { kind: 'swap', day: d.day, refill: d.recipeId.split('+')[0] !== ref.recipeId })
+    }
+  }
+}
+
+export function recommendAgain(recipeId: RecipeId) {
+  setState((s) => ({ blocked: s.blocked.filter((b) => b.recipeId !== recipeId) }))
 }

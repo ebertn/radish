@@ -3,6 +3,7 @@ import { Segmented } from '../components/Controls'
 import { ArrowRight, BookmarkIcon, ChatIcon, ChevronRight, HistoryIcon, PeopleIcon, PlaneIcon, SparklesIcon, TicketIcon, VerifiedIcon } from '../components/Icons'
 import { toast } from '../components/Toast'
 import { APP_ICONS } from '../appIcon'
+import { recommendAgain } from '../data'
 import { monthDay } from '../dates'
 import { openSheet, push, setTab } from '../nav'
 import { setState, useApp, type RecipeRef, type Theme } from '../state'
@@ -30,6 +31,7 @@ async function shareApp() {
 
 export function You() {
   const favorites = useApp((s) => s.favorites)
+  const blocked = useApp((s) => s.blocked)
   const cooked = useApp((s) => s.cooked)
   const code = useApp((s) => s.creatorCode)
   const theme = useApp((s) => s.theme)
@@ -106,6 +108,24 @@ export function You() {
             <RecipeLine key={`${c.recipeId}-${i}`} r={c} sub={`Cooked ${monthDay(c.date)}`} />
           ))}
         </ul>
+        {blocked.length > 0 && (
+          <>
+            <h2 className="list-title">Not recommending</h2>
+            <ul className="settings-list">
+              {blocked.map((b) => (
+                <li key={b.recipeId}>
+                  <div className="settings-row recipe-line">
+                    <img src={b.image} alt="" />
+                    <span className="row-label">{b.title}</span>
+                    <button type="button" className="unblock" onClick={() => recommendAgain(b.recipeId)}>
+                      Bring back
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         <p className="footer-note">Your plans are saved to your Radish account.</p>
       </div>
     </section>

@@ -2300,3 +2300,20 @@ html[data-theme='dark'] .ing-grid {
   text-transform: uppercase;
   color: var(--muted, #6b6b6b);
 }
+
+.dont-recommend {
+  display: block;
+  margin: 14px auto 0;
+  font-size: 15px;
+  color: var(--gray);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.settings-row .unblock {
+  flex: none;
+  margin-left: auto;
+  padding: 6px 12px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  font-size: 14px;
+}

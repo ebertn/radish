@@ -9,6 +9,7 @@ import { todayIso } from '../dates'
 import { minutes, money, plural, titleCase } from '../format'
 import { back, openSheet } from '../nav'
 import { useApp } from '../state'
+import { askDontRecommend } from './Sheets'
 
 export function RecipeScreen({ id, weekStart, day }: { id: string; weekStart?: IsoDate; day?: Weekday }) {
   const recipe = useRecipe(id)
@@ -219,6 +220,9 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
               <ThumbDown size={24} filled={thumbs.mine === -1} /> {thumbs.down}
             </button>
           </div>
+          <button type="button" className="dont-recommend" onClick={() => askDontRecommend({ recipeId: recipe.id.split('+')[0]!, title: recipe.title, image: recipe.image, cuisine: recipe.cuisine }, sides)}>
+            Don’t recommend this
+          </button>
           <p className="footnote">Ratings are new — the counts are still filling in.</p>
           <a className="nyt-link" href={recipe.url} target="_blank" rel="noreferrer">
             Original recipe on NYT Cooking

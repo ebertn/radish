@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import type { IsoDate, SwapOption, Weekday } from '../../../shared/domain'
+import type { IsoDate, SideRef, SwapOption, Weekday } from '../../../shared/domain'
 import { Stepper } from '../components/Controls'
 import { CheckIcon, LinkOutIcon, SearchIcon, SwapIcon, TimerIcon } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { toast } from '../components/Toast'
-import { planWeek, swapOptions, toggleFavorite, useRecipe } from '../data'
+import { dontRecommend, planWeek, swapOptions, toggleFavorite, useRecipe } from '../data'
 import { DAY_NAMES, monthDay, todayIso } from '../dates'
 import { minutes, money, plural } from '../format'
-import { back, push, useNav } from '../nav'
-import { setState, updateSettings, useApp } from '../state'
+import { back, openSheet, push, useNav } from '../nav'
+import { setState, updateSettings, useApp, type RecipeRef } from '../state'
 import { listText, useStore } from './Grocery'
 import { removeDinner, swapDinner } from './Home'
 import { storeLabel } from './Plan'
@@ -32,6 +32,7 @@ export function Sheets() {
   return (
     <>
       <DinnerMenuSheet />
+      <DontRecommendSheet />
       <SwapSheet />
       <NewWeekSheet />
       <ShoppingDaySheet />
@@ -68,9 +69,58 @@ function DinnerMenuSheet() {
           <button type="button" disabled={!recipe} onClick={then(() => recipe && toggleFavorite(recipe))}>
             {favorite ? 'Remove from favorites' : 'Save to favorites'}
           </button>
+          <button
+            type="button"
+            onClick={then(() =>
+              setTimeout(() => askDontRecommend({ recipeId: dinner.recipeId.split('+')[0]!, title: dinner.title, image: dinner.image, cuisine: dinner.cuisine }, dinner.sides ?? []), 50),
+            )}
+          >
+            Don’t recommend this
+          </button>
           <button type="button" className="danger" onClick={then(() => removeDinner(data.weekStart, dinner))}>
             Skip {DAY_NAMES[dinner.day]} this week
           </button>
+        </div>
+      )}
+    </Sheet>
+  )
+}
+
+const block = (ref: RecipeRef) => {
+  toast(`We won’t suggest ${ref.title} again. Bring it back from You.`)
+  void dontRecommend(ref)
+}
+
+/** A dinner on its own is blocked right away; one with sides asks which part to stop suggesting. */
+export function askDontRecommend(main: RecipeRef, sides: SideRef[]) {
+  if (!sides.length) block(main)
+  else openSheet('dont-recommend', { main, sides })
+}
+
+function DontRecommendSheet() {
+  const data = useSheetData<{ main: RecipeRef; sides: SideRef[] }>('dont-recommend')
+  const choose = (ref: RecipeRef) => () => {
+    back()
+    block(ref)
+  }
+  return (
+    <Sheet id="dont-recommend" title="Don’t recommend">
+      {data && (
+        <div className="menu-list">
+          <button type="button" onClick={choose(data.main)}>
+            <span>
+              {data.main.title}
+              <small>Never plan this dish again</small>
+            </span>
+          </button>
+          {data.sides.map((s) => (
+            <button key={s.id} type="button" onClick={choose({ recipeId: s.id, title: s.title, image: s.image, cuisine: '' })}>
+              <span>
+                {s.title}
+                <small>Never suggest it as a side</small>
+              </span>
+            </button>
+          ))}
         </div>
       )}
     </Sheet>

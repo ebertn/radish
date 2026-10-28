@@ -65,6 +65,7 @@ export interface Persisted {
   thumbs: Record<RecipeId, Thumbs>
   cooked: CookedEntry[]
   favorites: RecipeRef[]
+  blocked: RecipeRef[] // "Don't recommend this": mains and sides the planner never picks
   freezer: FreezerItem[]
   recipeServings: Record<RecipeId, number> // "1 serv. ✎" override per recipe
   creatorCode: string
@@ -96,6 +97,7 @@ export function emptyPersisted(): Persisted {
     thumbs: {},
     cooked: [],
     favorites: [],
+    blocked: [],
     freezer: [],
     recipeServings: {},
     creatorCode: '',

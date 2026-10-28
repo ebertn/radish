@@ -236,7 +236,10 @@ function setupWeek(input: PlanInput) {
 
   // Shuffle with the seed before preparing so jitter and tie order both depend on the week.
   const since = publishedSince(weekStart)
-  const pool = recipes.filter((r) => r.published >= since && !excludedMains.has(mainOf(r.id)) && !keptMains.has(mainOf(r.id)) && passesFilters(r, settings))
+  // Excluding a side id ("don't recommend crispy fried eggs") drops every pairing that uses it.
+  const pool = recipes.filter(
+    (r) => r.published >= since && !excludedMains.has(mainOf(r.id)) && !keptMains.has(mainOf(r.id)) && !r.sides.some((sd) => exclude.has(sd.id)) && passesFilters(r, settings),
+  )
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1))
     ;[pool[i], pool[j]] = [pool[j]!, pool[i]!]

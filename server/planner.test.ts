@@ -99,6 +99,22 @@ describe('planWeek', () => {
     recipe('rice', { rice: 100 }, { rating: 4, ratingCount: 2000 }),
   ]
 
+  it('never plans a side the user blocked, nor the same main twice with different sides', () => {
+    const side = (id: string) => ({ id, title: id, short: id, image: '', course: 'basic' as const, url: '', totalMinutes: 10 })
+    const paired = [
+      recipe('steak+basic-eggs', { steak: 100 }, { rating: 5, ratingCount: 2000, sides: [side('basic-eggs')] }),
+      recipe('steak+basic-salad', { steak: 100 }, { rating: 4.5, ratingCount: 2000, sides: [side('basic-salad')] }),
+      ...recipes.slice(2),
+    ]
+    // Unblocked, the 5-star steak with eggs wins a night; steak never fills both.
+    const open = run(items, paired, { settings: settings({ budget: 1000_00 }) })
+    expect(ids(open)).toContain('steak+basic-eggs')
+    expect(ids(open).filter((id) => id.startsWith('steak')).length).toBe(1)
+    const blocked = run(items, paired, { settings: settings({ budget: 1000_00 }), exclude: ['basic-eggs'] })
+    expect(ids(blocked)).toContain('steak+basic-salad')
+    expect(ids(blocked).some((id) => id.includes('basic-eggs'))).toBe(false)
+  })
+
   it('stays within the budget', () => {
     // Any pair with a $30 dinner costs at least $33; only beans + rice ($6) fits $20.
     const plan = run(items, recipes, { settings: settings({ budget: 20_00 }) })
