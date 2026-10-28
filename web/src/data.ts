@@ -199,6 +199,21 @@ export function useEnsurePlan(weekStart: IsoDate, debouncedKey: string) {
   }, [ready, planning, failed, record, owned, debouncedKey, weekStart])
 }
 
+// Plans weeks that have never been planned, one at a time in date order, so swiping ahead finds them ready.
+// Waits while any week is planning, so the viewed week always goes first. Stale weeks still re-plan on view.
+export function useBackgroundPlans(weeks: IsoDate[], debouncedKey: string) {
+  const ready = useApp(canPlan)
+  const next = useApp((s) => (Object.values(s.planning).some(Boolean) ? null : (weeks.find((w) => !s.plans[w] && s.planErrors[w] === undefined) ?? null)))
+  useEffect(() => {
+    if (!ready || !next || settingsKey(getState().settings) !== debouncedKey) return
+    const t = setTimeout(() => {
+      const s = getState()
+      if (!s.plans[next] && !Object.values(s.planning).some(Boolean)) void planWeek(next, { kind: 'full' })
+    }, 400)
+    return () => clearTimeout(t)
+  }, [ready, next, debouncedKey])
+}
+
 export function retryPlan(weekStart: IsoDate) {
   setState((s) => {
     const planErrors = { ...s.planErrors }
