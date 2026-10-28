@@ -53,7 +53,7 @@ function basic(
     id: `basic-${id}`,
     url: '',
     title,
-    image: `/ingredients/${lines[0]![0]}.webp`,
+    image: `/sides/${id}.webp`,
     rating: 4.5,
     ratingCount: 0,
     published: '2026-01-01',

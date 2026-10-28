@@ -124,7 +124,7 @@ export function combine(main: Recipe, sides: Side[], roundness: number): Recipe 
     cleanup: all.map((r) => r.cleanup).reduce(harder),
     kidFriendly: all.every((r) => r.kidFriendly),
     macros: sumMacros(all),
-    sides: sides.map((s): SideRef => ({ id: s.recipe.id, title: s.recipe.title, short: s.short, course: s.recipe.course, url: s.recipe.url, totalMinutes: s.recipe.totalMinutes })),
+    sides: sides.map((s): SideRef => ({ id: s.recipe.id, title: s.recipe.title, short: s.short, image: s.recipe.image, course: s.recipe.course, url: s.recipe.url, totalMinutes: s.recipe.totalMinutes })),
     roundness,
   }
 }

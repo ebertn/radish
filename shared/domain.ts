@@ -141,6 +141,7 @@ export interface SideRef {
   id: RecipeId
   title: string // "Steamed jasmine rice"
   short: string // "Rice"
+  image: string // NYT photo, or a plated photo for basics
   course: Course
   url: string // NYT page; '' for basics
   totalMinutes: number
