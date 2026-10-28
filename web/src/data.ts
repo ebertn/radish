@@ -50,7 +50,8 @@ export function useRecipe(id: RecipeId | null): Recipe | null {
 // ---------- Planning ----------
 
 export function settingsKey(s: Settings): string {
-  return JSON.stringify(s)
+  // 'any' leaves the key as it was before Health existed, so weeks planned then aren't planned again.
+  return JSON.stringify(s.health === 'any' ? { ...s, health: undefined } : s)
 }
 
 export function ownedKey(owned: string[]): string {

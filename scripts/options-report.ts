@@ -9,7 +9,7 @@ const WEEKS = Number(process.argv[3] ?? 3)
 
 const base: Settings = {
   people: 2, kidFriendly: false, nights: [0, 1, 2, 3, 4], maxMinutes: 'any', shoppingDay: 'auto', budget: 10500, cheapestWeek: false,
-  diet: 'anything', meatlessNights: 0, equipment: ['oven', 'slowCooker', 'airFryer'], styles: [], allergies: [], wontEat: [], customAvoid: [],
+  diet: 'anything', meatlessNights: 0, equipment: ['oven', 'slowCooker', 'airFryer'], styles: [], health: 'any', allergies: [], wontEat: [], customAvoid: [],
   zip: '90024', storeId: null,
 }
 

@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS: Settings = {
   meatlessNights: 1,
   equipment: ['oven', 'airFryer'],
   styles: [],
+  health: 'any',
   allergies: [],
   wontEat: [],
   customAvoid: [],

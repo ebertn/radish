@@ -92,6 +92,7 @@ const body = (over: Partial<PlanRequest['settings']> = {}): PlanRequest => ({
     meatlessNights: 0,
     equipment: [],
     styles: [],
+    health: 'any',
     allergies: [],
     wontEat: [],
     customAvoid: [],

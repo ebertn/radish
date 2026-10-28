@@ -26,7 +26,8 @@ export interface NytRecipeJsonLd {
   keywords?: string
   recipeIngredient?: string[]
   recipeInstructions?: ({ '@type'?: string; text?: string } | string)[]
-  nutrition?: { calories?: string; proteinContent?: string; carbohydrateContent?: string; fatContent?: string } // "29.8 grams", per serving
+  // "29.8 grams" ("586.4 milligrams" for sodium), per serving
+  nutrition?: { calories?: string; proteinContent?: string; carbohydrateContent?: string; fatContent?: string; fiberContent?: string; saturatedFatContent?: string; sodiumContent?: string }
   mainEntityOfPage?: { '@id'?: string }
 }
 

@@ -36,6 +36,9 @@ export type Avoidable =
   | 'fetaGoat'
 
 // Lowest diet an item is compatible with. 'meat' excludes it from pescatarian and below.
+// How hard the planner leans on nutrition (shared/health.ts holds what each level asks for).
+export type HealthLevel = 'any' | 'balanced' | 'heart' | 'dense'
+
 export type DietLevel = 'meat' | 'fish' | 'vegetarian' | 'vegan'
 
 // How a leftover of this item keeps once the package is opened.
@@ -67,15 +70,18 @@ export const ingredientPhoto = (item: Pick<CatalogItem, 'id' | 'aisle'>) => (ite
 // ---------- Recipes ----------
 
 // The slice of a recipe the planner reads. Browsers that plan locally download only this.
-export const PLAN_RECIPE_FIELDS = ['id', 'title', 'image', 'rating', 'ratingCount', 'published', 'totalMinutes', 'cuisine', 'diet', 'allergens', 'avoid', 'equipment', 'styles', 'kidFriendly', 'roundness', 'sides'] as const
+export const PLAN_RECIPE_FIELDS = ['id', 'title', 'image', 'rating', 'ratingCount', 'published', 'totalMinutes', 'cuisine', 'diet', 'allergens', 'avoid', 'equipment', 'styles', 'kidFriendly', 'roundness', 'sides', 'macros'] as const
 export type PlanRecipe = Pick<Recipe, (typeof PLAN_RECIPE_FIELDS)[number]> & { ingredients: Pick<RecipeIngredient, 'name' | 'itemId' | 'qtyPerServing' | 'also'>[] }
 
-// Per serving, as NYT publishes it: calories in kcal, the rest in grams.
+// Per serving, as NYT publishes it: calories in kcal, sodium in mg, the rest in grams.
 export interface Macros {
   calories: number
   protein: number
   carbs: number
   fat: number
+  fiber: number
+  satFat: number
+  sodium: number
 }
 
 export type Equipment = 'oven' | 'slowCooker' | 'airFryer'
@@ -190,6 +196,7 @@ export interface Settings {
   meatlessNights: number
   equipment: Equipment[]
   styles: EatingStyle[]
+  health: HealthLevel
   allergies: Allergen[]
   wontEat: Avoidable[]
   customAvoid: string[] // free text from "Leave out something else", matched against ingredient names

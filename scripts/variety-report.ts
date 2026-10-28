@@ -14,7 +14,7 @@ const store = { id: 's', name: 'Ralphs', chain: 'ralphs', address: '', distanceK
 const prices = new Map([...catalogById.values()].map((i) => [i.id, estimateQuote(store, i)]))
 const settings: Settings = {
   people, kidFriendly: false, nights: [0, 1, 2, 3, 4], maxMinutes: 'any', shoppingDay: 'auto', budget, cheapestWeek: false, diet: 'anything',
-  meatlessNights: 1, equipment: ['oven', 'airFryer'], styles: [], allergies: [], wontEat: [], customAvoid: [], zip: '90024', storeId: 's',
+  meatlessNights: 1, equipment: ['oven', 'airFryer'], styles: [], health: 'any', allergies: [], wontEat: [], customAvoid: [], zip: '90024', storeId: 's',
 }
 
 const hero = (r: Recipe) => heroOf(r, catalogById) ?? '-'

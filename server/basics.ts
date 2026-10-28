@@ -72,7 +72,7 @@ function basic(
     difficulty: 'Easy',
     cleanup: 'Easy',
     kidFriendly: !avoid.includes('spicy'),
-    macros: MACROS[id] ? { calories: MACROS[id][0], protein: MACROS[id][1], carbs: MACROS[id][2], fat: MACROS[id][3] } : null,
+    macros: macrosFor(id),
     course: 'basic',
     serveWith: [],
     sides: [],
@@ -81,14 +81,24 @@ function basic(
   return { recipe, short, families, answers }
 }
 
-// Per serving, estimated from USDA values for the amounts below: [calories, protein g, carbs g, fat g].
-const MACROS: Record<string, [number, number, number, number]> = {
-  'jasmine-rice': [225, 4, 50, 0], 'basmati-rice': [260, 5, 50, 6], 'crusty-bread': [230, 6, 36, 7], tortillas: [160, 4, 33, 2],
-  'roast-potatoes': [270, 4, 36, 14], couscous: [330, 8, 44, 14], naan: [260, 9, 45, 5], pita: [165, 5, 33, 1], 'egg-noodles': [270, 8, 40, 7],
-  'green-salad': [135, 1, 3, 14], 'arugula-salad': [165, 4, 3, 16], 'roast-broccoli': [170, 4, 10, 14], 'garlicky-spinach': [135, 3, 4, 14],
-  'cucumber-salad': [45, 2, 6, 2], 'green-beans': [160, 2, 9, 14], 'lime-slaw': [150, 1, 8, 14], 'bok-choy': [70, 3, 5, 5], 'cucumber-tomato': [155, 2, 8, 14],
-  'fried-eggs': [260, 13, 1, 23], 'seared-tofu': [230, 12, 6, 18], 'crispy-chickpeas': [260, 9, 26, 15], 'garlic-shrimp': [160, 23, 1, 7],
-  'chicken-cutlets': [330, 38, 6, 17], 'white-beans': [240, 9, 23, 14],
+// Per serving, estimated from USDA values for the amounts below, lightly salted:
+// [calories, protein g, carbs g, fat g, fiber g, saturated fat g, sodium mg].
+const MACROS: Record<string, [number, number, number, number, number, number, number]> = {
+  'jasmine-rice': [225, 4, 50, 0, 1, 0, 150], 'basmati-rice': [260, 5, 50, 6, 1, 3, 200], 'crusty-bread': [230, 6, 36, 7, 2, 1, 380],
+  tortillas: [160, 4, 33, 2, 3, 0, 200], 'roast-potatoes': [270, 4, 36, 14, 4, 2, 300], couscous: [330, 8, 44, 14, 3, 2, 250],
+  naan: [260, 9, 45, 5, 2, 1, 420], pita: [165, 5, 33, 1, 1, 0, 320], 'egg-noodles': [270, 8, 40, 7, 2, 4, 220],
+  'green-salad': [135, 1, 3, 14, 1, 2, 150], 'arugula-salad': [165, 4, 3, 16, 1, 3, 200], 'roast-broccoli': [170, 4, 10, 14, 4, 2, 250],
+  'garlicky-spinach': [135, 3, 4, 14, 3, 2, 250], 'cucumber-salad': [45, 2, 6, 2, 1, 0, 300], 'green-beans': [160, 2, 9, 14, 4, 2, 220],
+  'lime-slaw': [150, 1, 8, 14, 3, 2, 200], 'bok-choy': [70, 3, 5, 5, 2, 1, 350], 'cucumber-tomato': [155, 2, 8, 14, 2, 2, 200],
+  'fried-eggs': [260, 13, 1, 23, 0, 6, 300], 'seared-tofu': [230, 12, 6, 18, 2, 2, 350], 'crispy-chickpeas': [260, 9, 26, 15, 7, 2, 350],
+  'garlic-shrimp': [160, 23, 1, 7, 0, 1, 550], 'chicken-cutlets': [330, 38, 6, 17, 0, 3, 400], 'white-beans': [240, 9, 23, 14, 6, 2, 320],
+}
+
+function macrosFor(id: string) {
+  const m = MACROS[id]
+  if (!m) return null
+  const [calories, protein, carbs, fat, fiber, satFat, sodium] = m
+  return { calories, protein, carbs, fat, fiber, satFat, sodium }
 }
 
 const salt: Line = ['kosher-salt', null, '', 'Kosher salt']

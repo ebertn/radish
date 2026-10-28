@@ -233,7 +233,8 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
           ))}
           {recipe.macros && (
             <p className="macros">
-              Per serving · {recipe.macros.calories} cal · {recipe.macros.protein}g protein · {recipe.macros.carbs}g carbs · {recipe.macros.fat}g fat
+              Per serving · {recipe.macros.calories} cal · {recipe.macros.protein}g protein · {recipe.macros.carbs}g carbs · {recipe.macros.fat}g fat ({recipe.macros.satFat}g sat) ·{' '}
+              {recipe.macros.fiber}g fiber · {recipe.macros.sodium.toLocaleString()}mg sodium
             </p>
           )}
         </div>

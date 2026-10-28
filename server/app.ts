@@ -20,6 +20,7 @@ import type {
   Weekday,
 } from '../shared/domain.ts'
 import { PLAN_RECIPE_FIELDS } from '../shared/domain.ts'
+import { HEALTH_LEVELS } from '../shared/health.ts'
 import { parseDocKey } from '../shared/sync.ts'
 import type { Accounts } from './accounts.ts'
 import { type PlanInput, planWeek, publishedSince, swapOptions } from './planner.ts'
@@ -80,6 +81,8 @@ export function parseSettings(v: unknown): Settings {
     meatlessNights: int(v.meatlessNights, 'settings.meatlessNights', 0, 7),
     equipment: listOf(v.equipment, EQUIPMENT, 'settings.equipment'),
     styles: listOf(v.styles, STYLES, 'settings.styles'),
+    // Missing from clients older than the Health card.
+    health: v.health === undefined ? 'any' : oneOf(v.health, HEALTH_LEVELS, 'settings.health'),
     allergies: listOf(v.allergies, ALLERGENS, 'settings.allergies'),
     wontEat: listOf(v.wontEat, AVOIDABLE, 'settings.wontEat'),
     customAvoid: arr(v.customAvoid, 'settings.customAvoid').map((x) => str(x, 'settings.customAvoid')),

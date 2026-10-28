@@ -1,6 +1,7 @@
 // Plans a week of dinners: hard filters, then greedy construction and seeded local search over
 // one-dinner swaps. Pure: everything it needs is in the input.
 
+import { fitsHealth, HEALTH, nutritionPoints, proteinKinds, weekTargets } from '../shared/health.ts'
 import { plateOf } from '../shared/plate.ts'
 import { BASICS } from './basics.ts'
 import type {
@@ -124,6 +125,9 @@ const MEATLESS_SHORT = 1e12
 // The meatless count is the number of meatless nights, not a floor: each one past it costs this much. Below
 // OVER_BUDGET, so when only cheaper meatless dinners fit the budget, the budget wins.
 const MEATLESS_EXTRA = 1e8
+// Each night a Health level's weekly target misses by (one fish night short, one red-meat night over). Below the
+// meatless count and the budget, so asking for 0 meatless nights still gets 0, and the week still fits the budget.
+const HEALTH_MISS = 1e6
 const RESTARTS = 4
 const PRICE_RESTARTS = 8
 const MAX_PASSES = 25
@@ -174,6 +178,7 @@ export function passesFilters(r: PlanRecipe, s: Settings, avoided: Set<ItemId> =
   if (r.avoid.some((a) => s.wontEat.includes(a))) return false
   if (!s.styles.every((st) => r.styles.includes(st))) return false
   if (s.kidFriendly && !r.kidFriendly) return false
+  if (!fitsHealth(r.macros, s.health)) return false
   const custom = s.customAvoid.map((t) => singular(t.trim())).filter(Boolean)
   if (custom.length && r.ingredients.some((ing) => (ing.itemId && avoided.has(ing.itemId)) || ing.also?.some((id) => avoided.has(id)) || custom.some((t) => singular(ing.name).includes(t)))) return false
   return true
@@ -212,6 +217,11 @@ interface Prepared {
   protein: number // index of `hero` in heroIndex, -1 when none
   main: number // one index per main recipe: a main plans at most once a week, whatever its sides
   sides: number[] // one index per side recipe, so the week doesn't serve rice four nights
+  // A real portion of each, for the Health level's weekly targets (shared/health.ts).
+  fish: boolean
+  red: boolean
+  processed: boolean
+  legume: boolean
 }
 
 const AISLES: Aisle[] = ['Produce', 'Meat & seafood', 'Dairy & eggs', 'Bakery', 'Frozen', 'Pantry', 'Oils, sauces & staples', 'Spices']
@@ -268,6 +278,7 @@ function setupWeek(input: PlanInput) {
     return m.get(id)!
   }
   const jitter = new Map<RecipeId, number>()
+  const healthWeight = HEALTH[settings.health].weight
 
   // How much the weeks around this one already served each main ingredient, side and dish.
   const heroRecent = new Map<ItemId, number>()
@@ -300,11 +311,13 @@ function setupWeek(input: PlanInput) {
     const c = cuisineKey(r.cuisine)
     if (c && !cuisineIndex.has(c)) cuisineIndex.set(c, cuisineIndex.size)
     if (!jitter.has(r.id)) jitter.set(r.id, rng() * JITTER)
+    const kinds = proteinKinds(r.ingredients, catalog)
+    const health = healthWeight && nutritionPoints(r.macros, plateOf(r.ingredients, catalog).veg) * healthWeight
     return {
       recipe: r,
       items: [...qty.keys()],
       qtys: [...qty.values()],
-      quality: (adjustedRating(r) - PRIOR_RATING) * CENTS_PER_STAR + r.roundness * ROUNDNESS_WEIGHT + jitter.get(r.id)! - echo(r, hero),
+      quality: (adjustedRating(r) - PRIOR_RATING) * CENTS_PER_STAR + r.roundness * ROUNDNESS_WEIGHT + health + jitter.get(r.id)! - echo(r, hero),
       meatless: isMeatless(r),
       meatNight: r.ingredients.reduce((g, ing) => {
         const item = ing.itemId ? catalog.get(ing.itemId) : undefined
@@ -320,6 +333,10 @@ function setupWeek(input: PlanInput) {
         sideRepeat[i] = plainBasics.has(sd.id) ? BASIC_REPEAT : SIDE_REPEAT
         return i
       }),
+      fish: kinds.has('fish'),
+      red: kinds.has('red'),
+      processed: kinds.has('processed'),
+      legume: kinds.has('legume'),
     }
   }
 
@@ -347,6 +364,7 @@ function setupWeek(input: PlanInput) {
   // Slots: every selected night; kept nights are fixed.
   const freeSlots = nights.map((_, s) => s).filter((s) => !keptPrepared.has(nights[s]!))
   const need = Math.min(settings.meatlessNights, nights.length)
+  const targets = weekTargets(settings, nights.length)
 
   // ---------- Evaluation ----------
 
@@ -405,6 +423,10 @@ function setupWeek(input: PlanInput) {
     let meatNights = 0
     let empty = 0
     let variety = 0
+    let fish = 0
+    let red = 0
+    let processed = 0
+    let legume = 0
     for (let s = 0; s < plan.length; s++) {
       const p = slotRecipe(plan, s)
       if (!p) {
@@ -414,6 +436,10 @@ function setupWeek(input: PlanInput) {
       quality += p.quality
       if (p.meatless) meatless++
       if (p.meatNight) meatNights++
+      if (p.fish) fish++
+      if (p.red) red++
+      if (p.processed) processed++
+      if (p.legume) legume++
       if (p.cuisine >= 0 && cuisineCount[p.cuisine]!++ > 0) variety += CUISINE_REPEAT
       if (p.protein >= 0) {
         const prior = proteinCount[p.protein]!++
@@ -443,6 +469,14 @@ function setupWeek(input: PlanInput) {
     const filled = plan.length - empty
     const extra = settings.diet === 'anything' || settings.diet === 'pescatarian' ? Math.max(0, filled - meatNights - need) : 0
     let sc = -short * MEATLESS_SHORT - extra * MEATLESS_EXTRA
+    if (targets) {
+      const misses =
+        Math.max(0, targets.minFish - fish - empty) +
+        Math.max(0, targets.minLegume - legume - empty) +
+        Math.max(0, red - targets.maxRed) +
+        Math.max(0, processed - targets.maxProcessed)
+      sc -= misses * HEALTH_MISS
+    }
     const liking = quality - variety - waste * WASTE_WEIGHT + shared * REUSE_BONUS
     if (total > settings.budget) sc += -OVER_BUDGET - (total - settings.budget) * OVER_BUDGET_WEIGHT + (priceFirst ? -total : liking)
     else if (settings.cheapestWeek || priceFirst) sc += -total - waste + quality * 0.01

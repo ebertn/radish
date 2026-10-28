@@ -1,7 +1,7 @@
 // Turns mains into dinners. A main that's a dinner on its own plans as is; one that isn't (a salmon fillet,
 // a bowl of pasta) is paired with the sides that best round out the plate and suit its flavors. A pairing
 // is one recipe to the rest of the app: merged ingredients, one timeline, one id ("<main>+<side>[+<side>]").
-import type { CatalogItem, DietLevel, EatingStyle, RecipeId, ItemId, Level, Phase, Recipe, RecipeIngredient, SideRef } from '../shared/domain.ts'
+import type { CatalogItem, DietLevel, EatingStyle, RecipeId, ItemId, Level, Macros, Phase, Recipe, RecipeIngredient, SideRef } from '../shared/domain.ts'
 import { balance, coverage, isRounded, PARTS, type Plate, plateOf } from '../shared/plate.ts'
 import { BASICS } from './basics.ts'
 
@@ -73,10 +73,12 @@ const addPlates = (a: Plate, b: Plate): Plate => ({ protein: a.protein + b.prote
 /** "Sesame Broccoli With Chile Oil" -> "Sesame Broccoli": the label on a side's steps. */
 const shortTitle = (t: string) => t.split(/\s+(?:with|and|in|on)\s+/i)[0]!.replace(/\(.*?\)/g, '').trim()
 
-const sumMacros = (rs: Recipe[]) =>
-  rs.every((r) => r.macros)
-    ? rs.reduce((a, r) => ({ calories: a.calories + r.macros!.calories, protein: a.protein + r.macros!.protein, carbs: a.carbs + r.macros!.carbs, fat: a.fat + r.macros!.fat }), { calories: 0, protein: 0, carbs: 0, fat: 0 })
-    : null
+const sumMacros = (rs: Recipe[]): Macros | null => {
+  const all = rs.map((r) => r.macros)
+  if (!all.every((m) => m)) return null
+  const sum = (k: keyof Macros) => all.reduce((a, m) => a + m![k], 0)
+  return { calories: sum('calories'), protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat'), fiber: sum('fiber'), satFat: sum('satFat'), sodium: sum('sodium') }
+}
 
 // One recipe from a main and its sides. Whatever takes longest starts first, so everything lands together.
 export function combine(main: Recipe, sides: Side[], roundness: number): Recipe {

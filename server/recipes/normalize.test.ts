@@ -87,7 +87,7 @@ describe('matching and base units', () => {
 
   it('counts NYT protein as a portion when the protein line matched nothing, but not for water', () => {
     const byId = new Map(catalog.map((c) => [c.id, c]))
-    const macros = { calories: 700, protein: 70, carbs: 60, fat: 40 }
+    const macros = { calories: 700, protein: 70, carbs: 60, fat: 40, fiber: 0, satFat: 0, sodium: 0 }
     const kale = normalizeLine('1 bunch kale', 2, matcher).ingredient
     const squab = normalizeLine('2 squabs', 2, matcher).ingredient
     const water = normalizeLine('2 cups water', 2, matcher).ingredient

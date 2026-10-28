@@ -71,6 +71,7 @@ const settings = (over: Partial<Settings> = {}): Settings => ({
   meatlessNights: 0,
   equipment: [],
   styles: [],
+  health: 'any',
   allergies: [],
   wontEat: [],
   customAvoid: [],
@@ -250,6 +251,26 @@ describe('planWeek', () => {
     const chosen = ids(plan)
     expect(chosen.filter((id) => id.startsWith('v'))).toHaveLength(2)
     expect(chosen.filter((id) => id.startsWith('m'))).toHaveLength(1)
+  })
+
+  it('Heart-healthy drops dinners over its sodium limit and serves fish twice, even when red meat rates higher', () => {
+    const meat = { aisle: 'Meat & seafood' as const, diet: 'meat' as const }
+    const fish = { aisle: 'Meat & seafood' as const, diet: 'fish' as const }
+    const cuts = [item('flank-steak', meat), item('skirt-steak', meat), item('beef-chuck-roast', meat), item('salmon', fish), item('cod', fish)]
+    const macros = { calories: 600, protein: 40, carbs: 30, fat: 20, fiber: 5, satFat: 4, sodium: 700 }
+    const dinners = [
+      recipe('flank', { 'flank-steak': 100 }, { rating: 4.5, ratingCount: 2000, diet: 'meat', macros }),
+      recipe('skirt', { 'skirt-steak': 100 }, { rating: 4.5, ratingCount: 2000, diet: 'meat', macros }),
+      // Just over Heart-healthy's 1,000 mg: only the limit keeps the best-rated dinner out.
+      recipe('salty-roast', { 'beef-chuck-roast': 100 }, { rating: 5, ratingCount: 2000, diet: 'meat', macros: { ...macros, sodium: 1100 } }),
+      recipe('salmon', { salmon: 100 }, { rating: 4, ratingCount: 2000, diet: 'fish', macros }),
+      recipe('cod', { cod: 100 }, { rating: 4, ratingCount: 2000, diet: 'fish', macros }),
+    ]
+    const at = (health: Settings['health']) => ids(run(cuts, dinners, { settings: settings({ budget: 1000_00, nights: [0, 1, 2], health }) }))
+    expect(at('any')).toContain('salty-roast')
+    const heart = at('heart')
+    expect(heart).not.toContain('salty-roast')
+    expect(heart.filter((id) => id === 'salmon' || id === 'cod')).toHaveLength(2)
   })
 
   it('plans no more meatless nights than asked, even when they are cheaper and rate higher', () => {

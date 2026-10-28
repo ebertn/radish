@@ -104,8 +104,12 @@ function macrosOf(n: NytRecipeJsonLd['nutrition']): Macros | null {
   const protein = grams(n?.proteinContent)
   const carbs = grams(n?.carbohydrateContent)
   const fat = grams(n?.fatContent)
-  if (calories === null || protein === null || carbs === null || fat === null) return null
-  return { calories: Math.round(calories), protein: Math.round(protein), carbs: Math.round(carbs), fat: Math.round(fat) }
+  const fiber = grams(n?.fiberContent)
+  const satFat = grams(n?.saturatedFatContent)
+  const sodium = grams(n?.sodiumContent) // "586.4 milligrams"
+  if (calories === null || protein === null || carbs === null || fat === null || fiber === null || satFat === null || sodium === null) return null
+  const r = Math.round
+  return { calories: r(calories), protein: r(protein), carbs: r(carbs), fat: r(fat), fiber: r(fiber), satFat: r(satFat), sodium: r(sodium) }
 }
 const decode = (s: string) =>
   s.replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, '’').replace(/&quot;/g, '"').replace(/<[^>]+>/g, '').trim()

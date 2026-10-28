@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
-import type { Allergen, Avoidable, Diet, DinnerTime, EatingStyle, Equipment, IsoDate, Weekday } from '../../../shared/domain'
+import type { Allergen, Avoidable, Diet, DinnerTime, EatingStyle, Equipment, HealthLevel, IsoDate, Weekday } from '../../../shared/domain'
+import { HEALTH } from '../../../shared/health'
 import { Chip, Segmented, Slider, Stepper, Toggle } from '../components/Controls'
 import { SearchIcon, ShuffleIcon, UpDownIcon } from '../components/Icons'
 import { WeekChips } from '../components/WeekChips'
@@ -59,6 +60,34 @@ const DIETS: { value: Diet; label: string }[] = [
   { value: 'vegetarian', label: 'Vegetarian' },
   { value: 'vegan', label: 'Vegan' },
 ]
+
+const HEALTH_OPTIONS: { value: HealthLevel; label: string }[] = [
+  { value: 'any', label: 'Any' },
+  { value: 'balanced', label: 'Balanced' },
+  { value: 'heart', label: 'Heart' },
+  { value: 'dense', label: 'Dense' },
+]
+
+const nightsText = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} nights`)
+
+// Read off the same table the planner uses, so the card can't promise something the plan doesn't do.
+function healthRules(level: HealthLevel): string {
+  const { label, dinner: d, week: w } = HEALTH[level]
+  if (!d || !w) return 'No nutrition rules: any dinner NYT readers rate 4★ or higher.'
+  const dinner = [
+    `under ${d.maxSodium.toLocaleString()} mg sodium`,
+    `under ${Math.round(d.maxSatFatShare * 100)}% of calories from saturated fat`,
+    d.minCalories ? `${d.minCalories}–${d.maxCalories} calories` : `under ${d.maxCalories.toLocaleString()} calories`,
+    ...(d.minFiber ? [`at least ${d.minFiber} g fiber`] : []),
+  ]
+  const week = [
+    ...(w.minFish ? [`fish ${nightsText(w.minFish)}`] : []),
+    ...(w.minLegume ? [`beans or lentils ${nightsText(w.minLegume)}`] : []),
+    `red meat at most ${nightsText(w.maxRed)}`,
+    w.maxProcessed ? `bacon, sausage or ham at most ${nightsText(w.maxProcessed)}` : 'no bacon, sausage or ham',
+  ]
+  return `${label}. Each dinner ${dinner.join(', ')}. Each week ${week.join(', ')}.`
+}
 
 export const BUDGET_MIN = 2000
 export const BUDGET_MAX = 10500
@@ -213,6 +242,13 @@ function PlanBody({ weekStart }: { weekStart: IsoDate }) {
           </div>
         )}
         <p className="caption">Meatless nights are usually the cheapest of the week, so this doubles as a budget lever.</p>
+      </section>
+
+      <section className="card">
+        <div className="label">Health</div>
+        <Segmented options={HEALTH_OPTIONS} value={s.health} onChange={(health) => updateSettings({ health })} />
+        <p className="caption">{healthRules(s.health)}</p>
+        {s.health !== 'any' && <p className="caption">From NYT's nutrition per serving, with AHA, Dietary Guidelines and WCRF advice scaled to one dinner. Leans toward fiber and vegetables too.</p>}
       </section>
 
       <section className="card">
