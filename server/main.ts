@@ -16,7 +16,7 @@ const corpus = () => import('./recipes/index.ts')
 
 const app = createApp({
   catalog: async () => catalog,
-  recipes: async () => (await corpus()).loadMeals(),
+  recipes: async (courses) => (await corpus()).loadMeals(courses),
   recipe: async (id) => (await corpus()).getRecipe(id),
   findStores: (zip) => findStores(cache, zip),
   quotePrices: (store, items, reference) => quotePrices({ cache, fillLimit: Infinity }, store, items, reference),

@@ -1,7 +1,7 @@
 // Turns mains into dinners. A main that's a dinner on its own plans as is; one that isn't (a salmon fillet,
 // a bowl of pasta) is paired with the sides that best round out the plate and suit its flavors. A pairing
 // is one recipe to the rest of the app: merged ingredients, one timeline, one id ("<main>+<side>[+<side>]").
-import type { CatalogItem, DietLevel, EatingStyle, RecipeId, ItemId, Level, Macros, Phase, Recipe, RecipeIngredient, SideRef } from '../shared/domain.ts'
+import type { CatalogItem, CourseFix, DietLevel, EatingStyle, RecipeId, ItemId, Level, Macros, Phase, Recipe, RecipeIngredient, SideRef } from '../shared/domain.ts'
 import { balance, coverage, isRounded, PARTS, type Plate, plateOf } from '../shared/plate.ts'
 import { BASICS } from './basics.ts'
 
@@ -55,7 +55,7 @@ function cohesion(a: Flavor, b: Flavor): number {
 const VOCAB = ['rice', 'potatoes', 'potato', 'salad', 'greens', 'bread', 'baguette', 'tortillas', 'noodles', 'polenta', 'couscous', 'pita', 'naan', 'flatbread', 'slaw', 'cabbage', 'broccoli', 'green beans', 'spinach', 'cucumber', 'egg', 'tofu', 'chickpeas', 'beans', 'vegetables', 'arugula', 'bok choy', 'roti']
 const wordsIn = (text: string) => VOCAB.filter((w) => new RegExp(`\\b${w}\\b`).test(text))
 
-interface Side {
+export interface Side {
   recipe: Recipe
   short: string
   flavor: Flavor
@@ -213,11 +213,19 @@ export function pairingsFor(main: Recipe, sides: Side[], catalog: Map<ItemId, Ca
   return picked
 }
 
+export const sideOf = (r: Recipe, catalog: Map<ItemId, CatalogItem>): Side => ({
+  recipe: r,
+  short: shortTitle(r.title),
+  flavor: flavorOf(r),
+  answers: wordsIn(r.title.toLowerCase()),
+  plate: plateOf(r.ingredients, catalog, r.macros),
+})
+
 export function sidesFrom(recipes: Recipe[], catalog: Map<ItemId, CatalogItem>, since: string): Side[] {
   // A side that's a dinner by itself (a lentil and orzo salad) would make two mains on one plate.
   const nyt = recipes
     .filter((r) => r.course === 'side' && r.published >= since && r.totalMinutes <= 60 && r.equipment.every((e) => e === 'oven'))
-    .map((r) => ({ recipe: r, short: shortTitle(r.title), flavor: flavorOf(r), answers: wordsIn(r.title.toLowerCase()), plate: plateOf(r.ingredients, catalog, r.macros) }))
+    .map((r) => sideOf(r, catalog))
     .filter((s) => !isRounded(s.plate))
   const basics = BASICS.map((b) => {
     const flavor = Object.fromEntries(FAMILIES.map((f) => [f, (b.families[f] ?? 0) * 3])) as Flavor
@@ -237,7 +245,14 @@ export function crowding(mains: Recipe[], sides: Side[], catalog: Map<ItemId, Ca
   return new Map([...wins].map(([id, n]) => [id, CROWDING * Math.log2(1 + n / CROWD_FREE)]))
 }
 
-export function composeMeals(recipes: Recipe[], catalog: Map<ItemId, CatalogItem>, since: string): { meals: Recipe[]; sides: Recipe[] } {
+export interface Composed {
+  meals: Recipe[]
+  mains: Recipe[]
+  sides: Side[]
+  overused: Map<RecipeId, number>
+}
+
+export function composeMeals(recipes: Recipe[], catalog: Map<ItemId, CatalogItem>, since: string): Composed {
   const sides = sidesFrom(recipes, catalog, since)
   const mains = recipes.filter((r) => r.course === 'main')
   // Left alone, the cheapest way to add protein (beans, a fried egg) becomes the side for hundreds of mains,
@@ -245,10 +260,43 @@ export function composeMeals(recipes: Recipe[], catalog: Map<ItemId, CatalogItem
   // popular ones for it, so the best side wins only where it's clearly best.
   const overused = crowding(mains, sides, catalog)
   const meals: Recipe[] = []
+  for (const main of mains) meals.push(...dinnersFor(main, sides, catalog, overused))
+  return { meals, mains, sides, overused }
+}
+
+function dinnersFor(main: Recipe, sides: Side[], catalog: Map<ItemId, CatalogItem>, overused: Map<RecipeId, number>): Recipe[] {
+  const plate = plateOf(main.ingredients, catalog, main.macros)
+  const out = isRounded(plate) ? [{ ...main, roundness: balance(plate) }] : []
+  for (const p of pairingsFor(main, sides, catalog, overused)) out.push(combine(main, p.sides, p.roundness))
+  return out
+}
+
+/**
+ * One household's corrections on top of the shared composition, without composing all of it again (5 s):
+ * a main they call a side stops planning and pairs with the other mains instead; a side they call a main
+ * stops appearing beside other mains and plans as a dinner of its own, with sides if it needs them.
+ */
+export function withCourses(base: Composed, fixes: CourseFix[], byId: Map<RecipeId, Recipe>, catalog: Map<ItemId, CatalogItem>): Recipe[] {
+  const asSide = new Set(fixes.filter((f) => f.course === 'side').map((f) => f.recipeId))
+  const asMain = fixes.filter((f) => f.course === 'main').map((f) => byId.get(f.recipeId)).filter((r): r is Recipe => !!r)
+  const asMainIds = new Set(asMain.map((r) => r.id))
+  // The user says it's a side, so it's one even when its plate looks like a dinner.
+  const newSides = [...asSide].map((id) => byId.get(id)).filter((r): r is Recipe => !!r).map((r) => sideOf(r, catalog))
+  const sides = [...base.sides.filter((s) => !asMainIds.has(s.recipe.id)), ...newSides]
+  const mains = base.mains.filter((m) => !asSide.has(m.id))
+  // The same crowding charge every shared side pays.
+  const overused = newSides.length ? new Map([...base.overused, ...crowding(mains, newSides, catalog)]) : base.overused
+  // A new side has to beat a main's current sides for one of its few pairings, so only mains it could join pair again.
+  const repair = new Set(newSides.length ? mains.filter((m) => pairingsFor(m, newSides, catalog, overused).length).map((m) => m.id) : [])
+  const meals = base.meals.filter((m) => {
+    const [mainId, ...sideIds] = m.id.split('+')
+    if (asSide.has(mainId!) || sideIds.some((id) => asMainIds.has(id))) return false
+    return !(sideIds.length && repair.has(mainId!))
+  })
   for (const main of mains) {
-    const plate = plateOf(main.ingredients, catalog, main.macros)
-    if (isRounded(plate)) meals.push({ ...main, roundness: balance(plate) })
+    if (!repair.has(main.id)) continue
     for (const p of pairingsFor(main, sides, catalog, overused)) meals.push(combine(main, p.sides, p.roundness))
   }
-  return { meals, sides: sides.map((s) => s.recipe) }
+  for (const main of asMain) meals.push(...dinnersFor({ ...main, course: 'main' }, sides, catalog, overused))
+  return meals
 }

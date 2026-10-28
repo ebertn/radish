@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { IsoDate, PlanRequest, Recipe, RecipeId, Settings, SwapOption, Weekday } from '../../shared/domain'
 import { getCatalog, getRecipe, getStores, postPlan, postSwapOptions } from './api'
 import { daysBetween, mondayOf, todayIso } from './dates'
-import { getState, setState, toggleIn, useApp, type PlanRecord, type RecipeRef, type State } from './state'
+import { getState, setState, toggleIn, useApp, type CourseFixRef, type PlanRecord, type RecipeRef, type State } from './state'
 
 // ---------- Catalog, stores, recipes ----------
 
@@ -116,6 +116,7 @@ function requestFor(s: State, weekStart: IsoDate, mode: PlanMode): { body: PlanR
     keep,
     exclude: [...new Set([...excluded, ...nearbyDinners(s.plans, weekStart), ...s.blocked.map((b) => b.recipeId)])],
     recent: recentDinners(s.plans, weekStart),
+    ...(s.courseFixes.length ? { courses: s.courseFixes.map(({ recipeId, course }) => ({ recipeId, course })) } : {}),
   }
   return { body, removed, excluded }
 }
@@ -272,18 +273,32 @@ export function toggleChecked(weekStart: IsoDate, itemId: string) {
 /** Whether a planned dinner is, or includes as a side, this recipe. */
 export const dinnerUses = (dinnerId: RecipeId, recipeId: RecipeId) => dinnerId.split('+').includes(recipeId)
 
-// Never plan this main or side again, and swap it out of this week and every later week already planned.
-export async function dontRecommend(ref: RecipeRef) {
-  setState((s) => ({ blocked: [ref, ...s.blocked.filter((b) => b.recipeId !== ref.recipeId)] }))
+// Re-plans each night, this week and later, whose dinner includes this recipe, keeping the other nights.
+async function replanNightsWith(recipeId: RecipeId, refill: (dinnerId: RecipeId) => boolean) {
   const thisWeek = mondayOf(todayIso())
   for (const [week, rec] of Object.entries(getState().plans)) {
     if (week < thisWeek || !rec) continue
-    // One night at a time: each swap keeps the other nights, including ones already swapped. Blocking a side
-    // leaves its main eligible, so the quesadillas can come back with a salad instead of the eggs.
-    for (const d of rec.plan.dinners) {
-      if (dinnerUses(d.recipeId, ref.recipeId)) await planWeek(week, { kind: 'swap', day: d.day, refill: d.recipeId.split('+')[0] !== ref.recipeId })
-    }
+    // One night at a time: each swap keeps the other nights, including ones already swapped.
+    for (const d of rec.plan.dinners) if (dinnerUses(d.recipeId, recipeId)) await planWeek(week, { kind: 'swap', day: d.day, refill: refill(d.recipeId) })
   }
+}
+
+// Never plan this main or side again, and swap it out of this week and every later week already planned.
+export async function dontRecommend(ref: RecipeRef) {
+  setState((s) => ({ blocked: [ref, ...s.blocked.filter((b) => b.recipeId !== ref.recipeId)] }))
+  // Blocking a side leaves its main eligible, so the quesadillas can come back with a salad instead of the eggs.
+  await replanNightsWith(ref.recipeId, (id) => id.split('+')[0] !== ref.recipeId)
+}
+
+// Files one recipe as a main or a side for this household. Nights that used it the old way plan again; the
+// main of a dinner whose side became a main can come back with a different side.
+export async function fixCourse(fix: CourseFixRef) {
+  setState((s) => ({ courseFixes: [fix, ...s.courseFixes.filter((f) => f.recipeId !== fix.recipeId)] }))
+  await replanNightsWith(fix.recipeId, () => true)
+}
+
+export function undoCourseFix(recipeId: RecipeId) {
+  setState((s) => ({ courseFixes: s.courseFixes.filter((f) => f.recipeId !== recipeId) }))
 }
 
 export function recommendAgain(recipeId: RecipeId) {

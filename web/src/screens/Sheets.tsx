@@ -4,7 +4,7 @@ import { Stepper } from '../components/Controls'
 import { CheckIcon, ChevronRight, LinkOutIcon, SearchIcon, SwapIcon, TimerIcon } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { toast } from '../components/Toast'
-import { dontRecommend, planWeek, swapOptions, toggleFavorite, useRecipe } from '../data'
+import { dontRecommend, fixCourse, planWeek, swapOptions, toggleFavorite, useRecipe } from '../data'
 import { DAY_NAMES, monthDay, todayIso } from '../dates'
 import { minutes, money, plural } from '../format'
 import { back, openSheet, push, useNav } from '../nav'
@@ -33,6 +33,7 @@ export function Sheets() {
     <>
       <DinnerMenuSheet />
       <DontRecommendSheet />
+      <CourseFixSheet />
       <SwapSheet />
       <NewWeekSheet />
       <ShoppingDaySheet />
@@ -76,6 +77,14 @@ function DinnerMenuSheet() {
             )}
           >
             Don’t recommend this
+          </button>
+          <button
+            type="button"
+            onClick={then(() =>
+              setTimeout(() => askCourseFix({ recipeId: dinner.recipeId.split('+')[0]!, title: dinner.title, image: dinner.image, cuisine: dinner.cuisine }, dinner.sides ?? []), 50),
+            )}
+          >
+            Main or side?
           </button>
           <button type="button" className="danger" onClick={then(() => removeDinner(data.weekStart, dinner))}>
             Skip {DAY_NAMES[dinner.day]} this week
@@ -122,6 +131,45 @@ function DontRecommendSheet() {
             </button>
           ))}
         </div>
+      )}
+    </Sheet>
+  )
+}
+
+/** Lets a household refile the dinner's main as a side, or one of its NYT sides as a main. Radish's own basics stay sides. */
+export function askCourseFix(main: RecipeRef, sides: SideRef[]) {
+  openSheet('course-fix', { main, sides: sides.filter((s) => s.course === 'side') })
+}
+
+function CourseFixSheet() {
+  const data = useSheetData<{ main: RecipeRef; sides: SideRef[] }>('course-fix')
+  const choose = (ref: RecipeRef, course: 'main' | 'side') => () => {
+    back()
+    toast(course === 'side' ? `${ref.title} is a side now. It’ll come with mains instead of on its own.` : `${ref.title} is a main now. It’ll plan as a dinner of its own.`)
+    void fixCourse({ ...ref, course })
+  }
+  return (
+    <Sheet id="course-fix" title="Main or side?">
+      {data && (
+        <>
+          <p className="sheet-text">If NYT filed a recipe wrong, fix it for your plans. Undo it any time from You.</p>
+          <div className="menu-list">
+            <button type="button" onClick={choose(data.main, 'side')}>
+              <span>
+                {data.main.title} is a side
+                <small>Pair it with a main instead of planning it alone</small>
+              </span>
+            </button>
+            {data.sides.map((s) => (
+              <button key={s.id} type="button" onClick={choose({ recipeId: s.id, title: s.title, image: s.image, cuisine: '' }, 'main')}>
+                <span>
+                  {s.title} is a main
+                  <small>Plan it as a dinner of its own</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
       )}
     </Sheet>
   )

@@ -42,6 +42,11 @@ export interface RecipeRef {
   cuisine: string
 }
 
+/** "This is a side, not a main" (or the reverse) for one recipe, for this household only. */
+export interface CourseFixRef extends RecipeRef {
+  course: 'main' | 'side'
+}
+
 export interface CookedEntry extends RecipeRef {
   date: IsoDate
 }
@@ -67,6 +72,7 @@ export interface Persisted {
   cooked: CookedEntry[]
   favorites: RecipeRef[]
   blocked: RecipeRef[] // "Don't recommend this": mains and sides the planner never picks
+  courseFixes: CourseFixRef[]
   freezer: FreezerItem[]
   recipeServings: Record<RecipeId, number> // "1 serv. ✎" override per recipe
   creatorCode: string
@@ -99,6 +105,7 @@ export function emptyPersisted(): Persisted {
     cooked: [],
     favorites: [],
     blocked: [],
+    courseFixes: [],
     freezer: [],
     recipeServings: {},
     creatorCode: '',

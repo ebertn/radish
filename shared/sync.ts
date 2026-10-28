@@ -3,7 +3,7 @@
 // weeks never conflict.
 
 /** Fields stored whole, one doc each. */
-export const WHOLE_FIELDS = ['settings', 'theme', 'appIcon', 'owned', 'thumbs', 'cooked', 'favorites', 'blocked', 'freezer', 'recipeServings', 'creatorCode'] as const
+export const WHOLE_FIELDS = ['settings', 'theme', 'appIcon', 'owned', 'thumbs', 'cooked', 'favorites', 'blocked', 'courseFixes', 'freezer', 'recipeServings', 'creatorCode'] as const
 /** Fields keyed by week start (IsoDate), one doc per week: `plans:2026-10-26`. */
 export const WEEK_FIELDS = ['plans', 'removedDays', 'excluded', 'checked'] as const
 

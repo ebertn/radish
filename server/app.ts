@@ -5,6 +5,7 @@ import type {
   Allergen,
   Avoidable,
   CatalogItem,
+  CourseFix,
   Diet,
   EatingStyle,
   Equipment,
@@ -28,7 +29,7 @@ import { publicStore, StoreLookupError, type StoreRecord } from './stores.ts'
 
 export interface Deps {
   catalog: () => Promise<CatalogItem[]>
-  recipes: () => Promise<Recipe[]>
+  recipes: (courses?: CourseFix[]) => Promise<Recipe[]>
   recipe: (id: RecipeId) => Promise<Recipe | undefined>
   findStores: (zip: string) => Promise<StoreRecord[]>
   quotePrices: (store: StoreRecord, items: CatalogItem[], reference?: StoreRecord) => Promise<Map<ItemId, PriceQuote>>
@@ -113,6 +114,12 @@ export function parsePlanRequest(v: unknown): PlanRequest {
     req.recent = arr(v.recent, 'recent').map((k) => {
       if (!isObj(k)) return fail('recent entries must be objects')
       return { recipeId: str(k.recipeId, 'recent.recipeId'), weeksAway: int(k.weeksAway, 'recent.weeksAway', 1, 52) }
+    })
+  }
+  if (v.courses !== undefined) {
+    req.courses = arr(v.courses, 'courses').map((k) => {
+      if (!isObj(k)) return fail('courses entries must be objects')
+      return { recipeId: str(k.recipeId, 'courses.recipeId'), course: oneOf(k.course, ['main', 'side'] as const, 'courses.course') }
     })
   }
   return req
@@ -205,7 +212,7 @@ export function createApp(deps: Deps): Hono {
   }
   // The store, its prices and the corpus a plan request needs; null when the store isn't near the ZIP.
   const planInput = async (request: PlanRequest): Promise<PlanInput | null> => {
-    const [priced, recipes] = await Promise.all([storePrices(request.settings.zip, request.settings.storeId), deps.recipes()])
+    const [priced, recipes] = await Promise.all([storePrices(request.settings.zip, request.settings.storeId), deps.recipes(request.courses)])
     if (!priced) return null
     return { request, recipes, catalog: new Map(priced.items.map((i) => [i.id, i])), prices: priced.prices, storeId: priced.storeId }
   }

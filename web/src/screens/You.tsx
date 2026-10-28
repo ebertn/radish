@@ -3,7 +3,7 @@ import { Segmented } from '../components/Controls'
 import { ArrowRight, BookmarkIcon, ChatIcon, ChevronRight, HistoryIcon, PeopleIcon, PlaneIcon, SparklesIcon, TicketIcon, VerifiedIcon } from '../components/Icons'
 import { toast } from '../components/Toast'
 import { APP_ICONS } from '../appIcon'
-import { recommendAgain } from '../data'
+import { recommendAgain, undoCourseFix } from '../data'
 import { monthDay } from '../dates'
 import { openSheet, push, setTab } from '../nav'
 import { setState, useApp, type RecipeRef, type Theme } from '../state'
@@ -32,6 +32,7 @@ async function shareApp() {
 export function You() {
   const favorites = useApp((s) => s.favorites)
   const blocked = useApp((s) => s.blocked)
+  const courseFixes = useApp((s) => s.courseFixes)
   const cooked = useApp((s) => s.cooked)
   const code = useApp((s) => s.creatorCode)
   const theme = useApp((s) => s.theme)
@@ -119,6 +120,27 @@ export function You() {
                     <span className="row-label">{b.title}</span>
                     <button type="button" className="unblock" onClick={() => recommendAgain(b.recipeId)}>
                       Bring back
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {courseFixes.length > 0 && (
+          <>
+            <h2 className="list-title">Main or side</h2>
+            <ul className="settings-list">
+              {courseFixes.map((f) => (
+                <li key={f.recipeId}>
+                  <div className="settings-row recipe-line">
+                    <img src={f.image} alt="" />
+                    <span className="row-label">
+                      {f.title}
+                      <small>{f.course === 'side' ? 'Planned as a side' : 'Planned as a main'}</small>
+                    </span>
+                    <button type="button" className="unblock" onClick={() => undoCourseFix(f.recipeId)}>
+                      Undo
                     </button>
                   </div>
                 </li>
