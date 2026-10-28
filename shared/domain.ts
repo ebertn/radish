@@ -91,6 +91,7 @@ export interface RecipeIngredient {
   unit: string // "cup", "tbsp", "oz", "clove", "" for bare counts
   itemId: ItemId | null // null = unmatched; costed at 0, still shown
   qtyPerServing: number // in the catalog item's base unit, for costing; 0 when unquantified
+  unmatched?: true // a quantified line no catalog item matched ("2 squabs"): its protein shows only in NYT's macros
   part?: string // in a dinner made of two recipes, which one this line belongs to: "Rice"
 }
 

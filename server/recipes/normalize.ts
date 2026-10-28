@@ -130,7 +130,7 @@ export function normalizeLine(raw: string, servings: number, matcher: Matcher): 
   const converted = item ? toBaseQty(item, amount, p.unit) : { qty: 0, fallback: false }
   const name = p.name ? p.name[0]!.toUpperCase() + p.name.slice(1) : raw
   return {
-    ingredient: { raw, name, amount, unit: p.unit, itemId: item?.id ?? null, qtyPerServing: converted.qty },
+    ingredient: { raw, name, amount, unit: p.unit, itemId: item?.id ?? null, qtyPerServing: converted.qty, ...(!item && hit !== NOTHING && amount !== null ? { unmatched: true as const } : {}) },
     item,
     nothing: hit === NOTHING,
     fallback: converted.fallback,

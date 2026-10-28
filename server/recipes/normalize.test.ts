@@ -3,6 +3,7 @@ import { catalog } from '../catalog.ts'
 import { parseIngredientLine, parseServings } from './ingredient.ts'
 import { buildMatcher, NOTHING } from './match.ts'
 import { normalizeLine } from './normalize.ts'
+import { plateOf, PORTION } from '../../shared/plate.ts'
 import { extractTimer, splitSentences, toStep } from './steps.ts'
 
 describe('parseIngredientLine', () => {
@@ -72,6 +73,20 @@ describe('matching and base units', () => {
   it('matches a salt-and-pepper line to salt and water to nothing', () => {
     expect(matcher.match('Kosher salt and freshly ground black pepper')).toMatchObject({ id: 'kosher-salt' })
     expect(matcher.match('ice water')).toBe(NOTHING)
+  })
+
+  it('matches a main protein with an extra word inside the phrase ("pork rib chops")', () => {
+    expect(matcher.match('bone-in pork rib chops')).toMatchObject({ id: 'pork-chops' })
+  })
+
+  it('counts NYT protein as a portion when the protein line matched nothing, but not for water', () => {
+    const byId = new Map(catalog.map((c) => [c.id, c]))
+    const macros = { calories: 700, protein: 70, carbs: 60, fat: 40 }
+    const kale = normalizeLine('1 bunch kale', 2, matcher).ingredient
+    const squab = normalizeLine('2 squabs', 2, matcher).ingredient
+    const water = normalizeLine('2 cups water', 2, matcher).ingredient
+    expect(plateOf([kale, squab], byId, macros).protein).toBeGreaterThanOrEqual(PORTION.protein)
+    expect(plateOf([kale, water], byId, macros).protein).toBe(0)
   })
 
   it('prefers the longest phrase', () => {

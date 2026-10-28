@@ -10,6 +10,8 @@ export type Plate = Record<Part, number>
 export const PORTION: Plate = { protein: 75, veg: 100, starch: 130 }
 /** NYT's protein grams per serving that count as a protein portion even when the ingredients don't show it. */
 const MACRO_PROTEIN = 22
+/** The same, when the protein ingredient itself went unmatched ("2 bone-in pork rib chops"). Higher, since nothing confirms it. */
+const MACRO_PROTEIN_UNMATCHED = 30
 
 type Weights = Partial<Plate>
 const P = (protein: number, extra: Weights = {}): Weights => ({ protein, ...extra })
@@ -64,6 +66,7 @@ function gramsOf(item: CatalogItem, qty: number): number {
 export interface PlateIngredient {
   itemId: ItemId | null
   qtyPerServing: number
+  unmatched?: true
 }
 
 export function plateOf(ingredients: PlateIngredient[], catalog: Map<ItemId, CatalogItem>, macros: Macros | null = null): Plate {
@@ -77,7 +80,9 @@ export function plateOf(ingredients: PlateIngredient[], catalog: Map<ItemId, Cat
   }
   // NYT's nutrition sees protein the ingredient table undercounts (cheese-heavy bakes, eggs in a sauce), but
   // only on top of a real protein ingredient: a bowl of pasta and parmesan clears the macro alone.
+  // An unmatched line is the other case: the macros are the only sign of a pork chop the matcher missed.
   if (macros && macros.protein >= MACRO_PROTEIN && plate.protein >= PORTION.protein * 0.4) plate.protein = Math.max(plate.protein, PORTION.protein)
+  else if (macros && macros.protein >= MACRO_PROTEIN_UNMATCHED && ingredients.some((i) => i.unmatched)) plate.protein = Math.max(plate.protein, PORTION.protein)
   for (const part of PARTS) plate[part] = Math.round(plate[part])
   return plate
 }
