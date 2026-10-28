@@ -236,6 +236,23 @@ describe('planWeek', () => {
     expect(chosen.filter((id) => id.startsWith('m'))).toHaveLength(1)
   })
 
+  it('plans no more meatless nights than asked, even when they are cheaper and rate higher', () => {
+    const items = [item('beef', { basePrice: 8_00, diet: 'meat', aisle: 'Meat & seafood' }), item('beans', { basePrice: 2_00 })]
+    const rs = [
+      recipe('m1', { beef: 100 }, { diet: 'meat' }),
+      recipe('m2', { beef: 100 }, { diet: 'meat' }),
+      recipe('v1', { beans: 100 }, { diet: 'vegetarian', rating: 5, ratingCount: 2000 }),
+      recipe('v2', { beans: 100 }, { diet: 'vegetarian', rating: 5, ratingCount: 2000 }),
+    ]
+    const zero = run(items, rs, { settings: settings({ nights: [0, 1], meatlessNights: 0 }) })
+    expect(ids(zero)).toEqual(['m1', 'm2'])
+    const one = run(items, rs, { settings: settings({ nights: [0, 1], meatlessNights: 1 }) })
+    expect(ids(one).filter((id) => id.startsWith('v'))).toHaveLength(1)
+    // When only meatless dinners fit the budget, the budget still comes first.
+    const tight = run(items, rs, { settings: settings({ nights: [0, 1], meatlessNights: 0, budget: 5_00 }) })
+    expect(ids(tight)).toEqual(['v1', 'v2'])
+  })
+
   it('a swap (keep the other nights, exclude the current dinner) changes exactly one night', () => {
     const it1 = item('x')
     const rs = Array.from({ length: 12 }, (_, i) => recipe(`r${i}`, { x: 10 }, { rating: 4 + i / 12 }))

@@ -121,6 +121,9 @@ const OVER_BUDGET = 1e9
 // price made every swap in a nearly full week the cheapest pasta again, however many the week had.
 const OVER_BUDGET_WEIGHT = 3
 const MEATLESS_SHORT = 1e12
+// The meatless count is the number of meatless nights, not a floor: each one past it costs this much. Below
+// OVER_BUDGET, so when only cheaper meatless dinners fit the budget, the budget wins.
+const MEATLESS_EXTRA = 1e8
 const RESTARTS = 4
 const MAX_PASSES = 25
 
@@ -197,6 +200,7 @@ interface Prepared {
   qtys: number[] // week quantity for `people`, in the item's base unit
   quality: number
   meatless: boolean
+  meatNight: boolean // meat or fish is a real portion, not broth or anchovies in a dressing
   cuisine: number // -1 when unknown
   dish: number // index into DISHES, -1 when none
   hero: string | null // main ingredient family (heroOf): 'chicken', 'beans', 'eggs'
@@ -297,6 +301,10 @@ function setupWeek(input: PlanInput) {
       qtys: [...qty.values()],
       quality: (adjustedRating(r) - PRIOR_RATING) * CENTS_PER_STAR + r.roundness * ROUNDNESS_WEIGHT + jitter.get(r.id)! - echo(r, hero),
       meatless: isMeatless(r),
+      meatNight: r.ingredients.reduce((g, ing) => {
+        const item = ing.itemId ? catalog.get(ing.itemId) : undefined
+        return item && (item.diet === 'meat' || item.diet === 'fish') ? g + plateOf([ing], catalog).protein : g
+      }, 0) >= HERO_MIN_PROTEIN,
       cuisine: c ? cuisineIndex.get(c)! : -1,
       dish: dishOf(r.title),
       hero,
@@ -388,6 +396,7 @@ function setupWeek(input: PlanInput) {
     const { total, waste, shared } = totals(plan)
     let quality = 0
     let meatless = 0
+    let meatNights = 0
     let empty = 0
     let variety = 0
     for (let s = 0; s < plan.length; s++) {
@@ -398,6 +407,7 @@ function setupWeek(input: PlanInput) {
       }
       quality += p.quality
       if (p.meatless) meatless++
+      if (p.meatNight) meatNights++
       if (p.cuisine >= 0 && cuisineCount[p.cuisine]!++ > 0) variety += CUISINE_REPEAT
       if (p.protein >= 0) {
         const prior = proteinCount[p.protein]!++
@@ -423,7 +433,10 @@ function setupWeek(input: PlanInput) {
     }
     // Empty slots during greedy construction could still be filled with meatless dinners.
     const short = Math.max(0, need - meatless - empty)
-    let sc = -short * MEATLESS_SHORT
+    // Asking for the number, not a floor: dinners without a portion of meat or fish past it count against the plan.
+    const filled = plan.length - empty
+    const extra = settings.diet === 'anything' || settings.diet === 'pescatarian' ? Math.max(0, filled - meatNights - need) : 0
+    let sc = -short * MEATLESS_SHORT - extra * MEATLESS_EXTRA
     const liking = quality - variety - waste * WASTE_WEIGHT + shared * REUSE_BONUS
     if (total > settings.budget) sc += -OVER_BUDGET - (total - settings.budget) * OVER_BUDGET_WEIGHT + liking
     else if (settings.cheapestWeek) sc += -total - waste + quality * 0.01
