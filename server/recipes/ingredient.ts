@@ -69,7 +69,7 @@ const UNIT_ALT = [...SPELLING.keys()].sort((a, b) => b.length - a.length).map(es
 const NUM = String.raw`\d+\s+\d+/\d+|\d+/\d+|\d*\.\d+|\d+`
 
 const QTY_RE = new RegExp(String.raw`^(${NUM})(?:\s*(?:-|to|or)\s*(${NUM}))?\s*`)
-const UNIT_RE = new RegExp(String.raw`^(${UNIT_ALT})(?=[\s.,;)]|$)\.?\s*(?:of\s+)?`, 'i')
+const UNIT_RE = new RegExp(String.raw`^(${UNIT_ALT})(?=[\s.,;)/]|$)\.?\s*(?:of\s+)?`, 'i')
 const SIZE_UNITS = 'fluid ounces?|fl\\.? oz\\.?|ounces?|oz|pounds?|lbs?|grams?|g|kilograms?|kg|milliliters?|ml|liters?|l|quarts?|pints?'
 // "(15-ounce)", "15-ounce", "(about 1 pound)", "(14½ ounces)"
 const SIZE_RE = new RegExp(
@@ -77,7 +77,9 @@ const SIZE_RE = new RegExp(
   'i',
 )
 const CONTAINER_RE = /^(?:cans?|jars?|packages?|pkgs?\.?|bags?|box(?:es)?|containers?|cartons?|bottles?|tubs?|blocks?|pieces?|fillets?|steaks?|tins?|packets?|loaf|loaves)\b\s*(?:of\s+)?/i
-const SIZE_WORDS_RE = /^(?:(?:extra-large|extra large|large|medium|small|big|heaping|heaped|scant|generous|level|whole|jumbo|good|fat|thin|thick)\s+)+/i
+const SIZE_WORDS_RE = /^(?:(?:extra-large|extra large|large|medium|small|big|heaping|heaped|scant|generous|level|whole|jumbo|good|fat|thin|thick|packed|lightly|loosely|firmly|tightly|well)\s+)+/i
+// "4 cups/4 ounces": the same amount in a second unit, dropped.
+const ALT_UNIT_RE = new RegExp(String.raw`^/\s*(?:${NUM})\s*(?:${UNIT_ALT})\.?\s*`, 'i')
 const PLUS_RE = new RegExp(String.raw`^,?\s*plus\s+(${NUM})\s*(${UNIT_ALT})\.?\s+(?:of\s+)?`, 'i')
 const LEAD_RE = /^(?:about|approximately|roughly|around|up to|a generous|a scant|a heaping)\s+/i
 const ARTICLE_RE = new RegExp(String.raw`^(?:a|an|one)\s+(?=(?:(?:large|small|big|good|generous)\s+)?(?:${UNIT_ALT})\b)`, 'i')
@@ -164,7 +166,7 @@ export function parseIngredientLine(raw: string): ParsedLine {
       const def = SPELLING.get(u[1]!.toLowerCase())!
       amount *= def.factor
       unit = def.unit
-      rest = rest.slice(sized.length + u[0].length)
+      rest = rest.slice(sized.length + u[0].length).replace(ALT_UNIT_RE, '')
     }
   }
 

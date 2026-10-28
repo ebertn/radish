@@ -103,10 +103,15 @@ function DinnerRow({ weekStart, dinner: d }: { weekStart: IsoDate; dinner: Plann
   const open = () => push({ kind: 'recipe', id: d.recipeId, weekStart, day: d.day })
   return (
       <div className="dinner" role="button" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open()}>
-        <img className="dinner-img" src={d.image} alt="" loading="lazy" draggable={false} />
+        <div className={`dinner-img split-${Math.min(2, d.sides?.length ?? 0)}`}>
+          {[d.image, ...(d.sides ?? []).slice(0, 2).map((x) => x.image)].map((src, n) => (
+            <img key={n} src={src} alt="" loading="lazy" draggable={false} />
+          ))}
+        </div>
         <div className="dinner-body">
           <div className="dinner-day">{DAY_NAMES[d.day]}</div>
           <div className="dinner-title">{d.title}</div>
+          {d.sides?.length > 0 && <div className="dinner-sides">with {d.sides.map((x) => x.title.toLowerCase()).join(' & ')}</div>}
           <div className="dinner-meta">
             <span className="dinner-price">{money(d.costPerServing)}</span>
             <span className="dinner-time">

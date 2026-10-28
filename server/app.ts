@@ -106,6 +106,12 @@ export function parsePlanRequest(v: unknown): PlanRequest {
     })
   }
   if (v.exclude !== undefined) req.exclude = arr(v.exclude, 'exclude').map((x) => str(x, 'exclude'))
+  if (v.recent !== undefined) {
+    req.recent = arr(v.recent, 'recent').map((k) => {
+      if (!isObj(k)) return fail('recent entries must be objects')
+      return { recipeId: str(k.recipeId, 'recent.recipeId'), weeksAway: int(k.weeksAway, 'recent.weeksAway', 1, 52) }
+    })
+  }
   return req
 }
 
@@ -143,7 +149,7 @@ export function planSlice(recipes: Recipe[], now: number): PlanRecipe[] {
     .filter((r) => r.published >= since)
     .map((r): PlanRecipe => {
       const out = Object.fromEntries(PLAN_RECIPE_FIELDS.map((f) => [f, r[f]])) as Omit<PlanRecipe, 'ingredients'>
-      return { ...out, ingredients: r.ingredients.filter((i) => i.itemId).map(({ name, itemId, qtyPerServing }) => ({ name, itemId, qtyPerServing })) }
+      return { ...out, ingredients: r.ingredients.filter((i) => i.itemId || i.also).map(({ name, itemId, qtyPerServing, also }) => ({ name, itemId, qtyPerServing, ...(also ? { also } : {}) })) }
     })
 }
 

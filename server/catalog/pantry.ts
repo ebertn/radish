@@ -47,6 +47,7 @@ export const pantry: CatalogItem[] = [
   r('udon-noodles', 'Udon noodles', 'g', 600, '21 oz (3 packs)', 449, 'udon noodles', { ...gluten, gPerCount: 200 }),
   r('soba-noodles', 'Soba noodles', 'g', 255, '9.5 oz', 399, 'buckwheat soba noodles', gluten),
   r('ramen-noodles', 'Ramen noodles', 'g', 283, '10 oz', 349, 'dried ramen noodles', { ...gluten, gPerCount: 70 }),
+  r('rice-cakes', 'Korean rice cakes (tteok)', 'g', 680, '24 oz', 499, 'korean rice cakes tteok', {}),
   r('egg-noodles', 'Wide egg noodles', 'g', 340, '12 oz', 249, 'wide egg noodles', { diet: 'vegetarian', allergens: ['gluten', 'eggs'], gPerMl: 0.3 }),
 
   // Canned tomatoes

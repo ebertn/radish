@@ -23,6 +23,10 @@ const item = (id: string, over: Partial<CatalogItem> = {}): CatalogItem => ({
 // One serving uses `qty` of each listed item.
 const recipe = (id: string, uses: Record<ItemId, number>, over: Partial<Recipe> = {}): Recipe => ({
   id,
+  course: 'main',
+  serveWith: [],
+  sides: [],
+  roundness: 1,
   url: `https://cooking.nytimes.com/recipes/${id}`,
   title: `Recipe ${id}`,
   image: '',
@@ -95,6 +99,22 @@ describe('planWeek', () => {
     recipe('rice', { rice: 100 }, { rating: 4, ratingCount: 2000 }),
   ]
 
+  it('never plans a side the user blocked, nor the same main twice with different sides', () => {
+    const side = (id: string) => ({ id, title: id, short: id, image: '', course: 'basic' as const, url: '', totalMinutes: 10 })
+    const paired = [
+      recipe('steak+basic-eggs', { steak: 100 }, { rating: 5, ratingCount: 2000, sides: [side('basic-eggs')] }),
+      recipe('steak+basic-salad', { steak: 100 }, { rating: 4.5, ratingCount: 2000, sides: [side('basic-salad')] }),
+      ...recipes.slice(2),
+    ]
+    // Unblocked, the 5-star steak with eggs wins a night; steak never fills both.
+    const open = run(items, paired, { settings: settings({ budget: 1000_00 }) })
+    expect(ids(open)).toContain('steak+basic-eggs')
+    expect(ids(open).filter((id) => id.startsWith('steak')).length).toBe(1)
+    const blocked = run(items, paired, { settings: settings({ budget: 1000_00 }), exclude: ['basic-eggs'] })
+    expect(ids(blocked)).toContain('steak+basic-salad')
+    expect(ids(blocked).some((id) => id.includes('basic-eggs'))).toBe(false)
+  })
+
   it('stays within the budget', () => {
     // Any pair with a $30 dinner costs at least $33; only beans + rice ($6) fits $20.
     const plan = run(items, recipes, { settings: settings({ budget: 20_00 }) })
@@ -119,6 +139,32 @@ describe('planWeek', () => {
     const plan = run(items, recipes, { settings: settings({ budget: 1_00 }) })
     expect(ids(plan)).toEqual(['beans', 'rice'])
     expect(plan.total).toBeGreaterThan(1_00)
+  })
+
+  it('finds the week under budget even when every one-dinner change from the best-rated week stays over', () => {
+    const pricey = 'abcdefghijklmnopqrst'.split('').map((id) => item(id, { basePrice: 7_00 }))
+    const cheap = ['w', 'x', 'y', 'z'].map((id) => item(id, { basePrice: 5_00 }))
+    const rs = [
+      ...pricey.map((i) => recipe(`top-${i.id}`, { [i.id]: 100 }, { rating: 5, ratingCount: 2000 })),
+      ...cheap.map((i) => recipe(`ok-${i.id}`, { [i.id]: 100 }, { rating: 4, ratingCount: 2000 })),
+    ]
+    // Any week with a $7 dinner is $22 or more. Only the four $5 dinners fit $20, and a random start
+    // rarely holds three of them, the most one change can fix.
+    const plan = run([...pricey, ...cheap], rs, { settings: settings({ nights: [0, 1, 2, 3], budget: 20_00 }) })
+    expect(ids(plan)).toEqual(['ok-w', 'ok-x', 'ok-y', 'ok-z'])
+  })
+
+  it('over budget, still avoids a repeat that saves only a little', () => {
+    const items = [item('a', { basePrice: 3_00 }), item('b', { basePrice: 3_00 }), item('c', { basePrice: 3_50 })]
+    const rs = [
+      recipe('pasta-a', { a: 100 }, { title: 'Lemon Pasta' }),
+      recipe('pasta-b', { b: 100 }, { title: 'Garlic Pasta' }),
+      recipe('stew', { c: 100 }, { title: 'Bean Stew' }),
+    ]
+    // Nothing fits $1. Two pastas are 50 cents cheaper than pasta and stew, which isn't worth a week of pasta.
+    const plan = run(items, rs, { settings: settings({ budget: 1_00 }) })
+    expect(ids(plan).filter((id) => id.startsWith('pasta'))).toHaveLength(1)
+    expect(ids(plan)).toContain('stew')
   })
 
   it('prefers a pair that shares a perishable package over a pair that wastes it', () => {
@@ -184,6 +230,17 @@ describe('planWeek', () => {
     expect(ids(plan)).toEqual(['ok', 'ok-oven'])
   })
 
+  it('leaves out an ingredient picked from the full list, however the recipe words it', () => {
+    const items = [item('lemon', { name: 'Lemons' }), item('rice')]
+    // The recipe's line reads "lemon"; the user picked "Lemons" from the catalog list.
+    const rs = [recipe('lemony', { lemon: 50 }, { rating: 5, ratingCount: 2000 }), recipe('plain', { rice: 50 })]
+    const plan = run(items, rs, { settings: settings({ nights: [0], customAvoid: ['Lemons'] }) })
+    expect(ids(plan)).toEqual(['plain'])
+    // Typed text matches singular and plural: \"anchovy\" leaves out a line named \"Anchovies\".
+    const salty = [recipe('salty', { rice: 50 }, { rating: 5, ratingCount: 2000, ingredients: [{ raw: '6 anchovies', name: 'Anchovies', amount: 6, unit: '', itemId: null, qtyPerServing: 0 }] }), recipe('plain', { rice: 50 })]
+    expect(ids(run(items, salty, { settings: settings({ nights: [0], customAvoid: ['anchovy'] }) }))).toEqual(['plain'])
+  })
+
   it('honors the meatless-night count even when meat dinners rate higher', () => {
     const it1 = item('x')
     const meat = (id: string) => recipe(id, { x: 10 }, { rating: 5, diet: 'meat' })
@@ -193,6 +250,23 @@ describe('planWeek', () => {
     const chosen = ids(plan)
     expect(chosen.filter((id) => id.startsWith('v'))).toHaveLength(2)
     expect(chosen.filter((id) => id.startsWith('m'))).toHaveLength(1)
+  })
+
+  it('plans no more meatless nights than asked, even when they are cheaper and rate higher', () => {
+    const items = [item('beef', { basePrice: 8_00, diet: 'meat', aisle: 'Meat & seafood' }), item('beans', { basePrice: 2_00 })]
+    const rs = [
+      recipe('m1', { beef: 100 }, { diet: 'meat' }),
+      recipe('m2', { beef: 100 }, { diet: 'meat' }),
+      recipe('v1', { beans: 100 }, { diet: 'vegetarian', rating: 5, ratingCount: 2000 }),
+      recipe('v2', { beans: 100 }, { diet: 'vegetarian', rating: 5, ratingCount: 2000 }),
+    ]
+    const zero = run(items, rs, { settings: settings({ nights: [0, 1], meatlessNights: 0 }) })
+    expect(ids(zero)).toEqual(['m1', 'm2'])
+    const one = run(items, rs, { settings: settings({ nights: [0, 1], meatlessNights: 1 }) })
+    expect(ids(one).filter((id) => id.startsWith('v'))).toHaveLength(1)
+    // When only meatless dinners fit the budget, the budget still comes first.
+    const tight = run(items, rs, { settings: settings({ nights: [0, 1], meatlessNights: 0, budget: 5_00 }) })
+    expect(ids(tight)).toEqual(['v1', 'v2'])
   })
 
   it('a swap (keep the other nights, exclude the current dinner) changes exactly one night', () => {
@@ -217,6 +291,19 @@ describe('planWeek', () => {
     expect(ids(run(items, [recent, old], { settings: settings({ nights: [0] }) }))).toEqual(['recent'])
   })
 
+  it('steers away from the main ingredient of last week, not just the same dish', () => {
+    const items = [item('extra-firm-tofu'), item('tempeh')]
+    const rs = [
+      recipe('tofu-new', { 'extra-firm-tofu': 100 }, { rating: 4.7, ratingCount: 2000 }),
+      recipe('tempeh', { tempeh: 100 }, { rating: 4.5, ratingCount: 2000 }),
+      recipe('tofu-last-week', { 'extra-firm-tofu': 100 }),
+    ]
+    const s = settings({ nights: [0] })
+    expect(ids(run(items, rs, { settings: s, exclude: ['tofu-last-week'] }))).toEqual(['tofu-new'])
+    const after = run(items, rs, { settings: s, exclude: ['tofu-last-week'], recent: [{ recipeId: 'tofu-last-week', weeksAway: 1 }] })
+    expect(ids(after)).toEqual(['tempeh'])
+  })
+
   it('is deterministic per week and varies across weeks', () => {
     const it1 = item('x')
     const rs = Array.from({ length: 40 }, (_, i) => recipe(`r${i}`, { x: 10 }, { rating: 4.5 }))
@@ -230,15 +317,15 @@ describe('planWeek', () => {
 })
 
 describe('swapOptions', () => {
-  // Mon and Tue are kept and buy rice and chicken; Wed's current dinner uses only those, so a fit swap can too.
+  // Mon and Tue are kept and buy rice, chicken and lemon; Wed's current dinner uses only those, so a fit swap can too.
   const items = [item('rice'), item('chicken', { aisle: 'Meat & seafood', diet: 'meat' }), ...['beans', 'corn', 'tortillas', 'cotija', 'lentils', 'ghee', 'spinach', 'naan', 'lemon'].map((id) => item(id))]
   const recipes = [
     recipe('mon', { rice: 25, chicken: 25 }, { cuisine: 'Chinese' }),
-    recipe('tue', { rice: 25, chicken: 25 }, { cuisine: 'Thai' }),
+    recipe('tue', { rice: 25, lemon: 25 }, { cuisine: 'Thai' }),
     recipe('wed', { rice: 25, chicken: 25 }, { cuisine: 'Korean' }),
-    recipe('reuse', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.5 }),
-    recipe('reuse2', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.3 }),
-    recipe('reuse3', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.3 }),
+    recipe('reuse', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.7 }),
+    recipe('reuse2', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.5 }),
+    recipe('reuse3', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.5 }),
     recipe('tacos', { beans: 25, corn: 25, tortillas: 25, cotija: 25 }, { cuisine: 'Mexican', rating: 5 }),
     recipe('dal', { lentils: 25, ghee: 25, spinach: 25, naan: 25 }, { cuisine: 'Indian', rating: 5 }),
     recipe('lemony', { rice: 25, lemon: 25 }, { cuisine: 'Korean', rating: 4.2 }),

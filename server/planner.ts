@@ -1,6 +1,8 @@
 // Plans a week of dinners: hard filters, then greedy construction and seeded local search over
 // one-dinner swaps. Pure: everything it needs is in the input.
 
+import { plateOf } from '../shared/plate.ts'
+import { BASICS } from './basics.ts'
 import type {
   Aisle,
   CatalogItem,
@@ -35,8 +37,27 @@ const PRIOR_COUNT = 25
 const CENTS_PER_STAR = 1500 // 0.1 adjusted star on one dinner is worth $1.50 of the score
 const JITTER = 200 // per-recipe seeded noise so different weeks get different plans
 const CUISINE_REPEAT = 300
-const PROTEIN_REPEAT = 400
-const DISH_REPEAT = 400
+// A main ingredient's nth dinner in a week, from the second on. Two dinners off one pack of chicken is good
+// reuse and costs nothing; a third starts to feel samey, a fourth is too many.
+const PROTEIN_REPEAT = [0, 800, 3000]
+// Echoes of the weeks around this one, scaled by RECENT_DECAY[weeksAway - 1]: the same main ingredient, the
+// same side, or the very same dish.
+const HERO_RECENT = 450
+const SIDE_RECENT = 350
+const DISH_RECENT = 2500
+const RECENT_DECAY = [1, 0.6, 0.35, 0.2]
+// A whole dish is remembered longer than an ingredient.
+const DISH_DECAY = [1, 1, 1, 0.7, 0.5, 0.3]
+// Grams of protein food per serving (shared/plate.ts) that make an item the main ingredient: about one egg.
+const HERO_MIN_PROTEIN = 40
+// A dish format's (pasta, tacos, soup) 2nd, 3rd and later dinners in a week. Steep after two, so swaps that
+// reuse the cart's spaghetti can't stack up a week of pasta.
+const DISH_REPEAT = [400, 1500, 4000]
+// Rice twice a week is normal; the same NYT side recipe or protein side twice is the same dish twice.
+const BASIC_REPEAT = 250
+const SIDE_REPEAT = 2500
+// A plate with a protein, a vegetable and a starch beats a two-part one by up to this much ($3 of the score); every candidate is a full dinner already.
+const ROUNDNESS_WEIGHT = 300
 
 // Dish formats a week shouldn't repeat, matched against the title. Index = format id.
 const DISHES: RegExp[] = [
@@ -54,7 +75,39 @@ const DISHES: RegExp[] = [
   /\bmeatballs?\b/,
 ]
 // Tofu and tempeh sit in the produce aisle but anchor a dinner like meat does.
-const isProtein = (item: CatalogItem): boolean => item.aisle === 'Meat & seafood' || /tofu|tempeh/.test(item.id)
+/**
+ * What you'd call the dinner's main ingredient: the item giving the most protein (chicken, eggs, white beans),
+ * else the costliest fresh item (the cabbage in a cabbage pasta). Repeating it is what makes weeks feel samey.
+ */
+export function heroOf(r: Pick<PlanRecipe, 'ingredients'>, catalog: Map<ItemId, CatalogItem>): ItemId | null {
+  let hero: ItemId | null = null
+  let best = HERO_MIN_PROTEIN - 1e-9
+  for (const ing of r.ingredients) {
+    if (!ing.itemId || !catalog.has(ing.itemId)) continue
+    const g = plateOf([ing], catalog).protein
+    if (g > best) [hero, best] = [ing.itemId, g]
+  }
+  if (hero) return familyOf(hero)
+  let value = 0
+  for (const ing of r.ingredients) {
+    const item = ing.itemId ? catalog.get(ing.itemId) : undefined
+    const v = item && !item.staple ? (ing.qtyPerServing / item.packageSize) * item.basePrice : 0
+    if (v > value) [hero, value] = [item!.id, v]
+  }
+  return hero && familyOf(hero)
+}
+
+// Catalog items a diner wouldn't tell apart at dinner: bone-in or boneless, red or brown lentils, black or pinto beans.
+const FAMILIES: [RegExp, string][] = [
+  [/^(chicken-(breast|thigh|thigh-bone-in|drumsticks|wings)|whole-chicken|ground-chicken|chicken-sausage)$/, 'chicken'],
+  [/lentils$/, 'lentils'],
+  [/^(cannellini|black|kidney|pinto|butter|refried)-beans$/, 'beans'],
+  [/^(ground-beef|lean-ground-beef|.*-steak|beef-.*|short-ribs|brisket)$/, 'beef'],
+  [/^(pork-.*|boneless-pork-chops|ground-pork)$/, 'pork'],
+  [/^(extra-firm-tofu|silken-tofu)$/, 'tofu'],
+  [/^(cod|halibut|tilapia|white-fish)$/, 'white-fish'],
+]
+const familyOf = (id: ItemId): ItemId => FAMILIES.find(([re]) => re.test(id))?.[1] ?? id
 const dishOf = (title: string): number => DISHES.findIndex((re) => re.test(title.toLowerCase()))
 // "Italian American Inspired" and "Italian" are one cuisine for variety.
 const cuisineKey = (c: string): string => c.trim().toLowerCase().split(/\s+/)[0] ?? ''
@@ -64,8 +117,15 @@ const cuisineKey = (c: string): string => c.trim().toLowerCase().split(/\s+/)[0]
 const WASTE_WEIGHT = 4
 const REUSE_BONUS = 150 // per extra dinner that uses a non-staple already in the cart
 const OVER_BUDGET = 1e9
+// Past the budget each cent over counts this much against the plan, but ratings and variety still count. Pure
+// price made every swap in a nearly full week the cheapest pasta again, however many the week had.
+const OVER_BUDGET_WEIGHT = 3
 const MEATLESS_SHORT = 1e12
+// The meatless count is the number of meatless nights, not a floor: each one past it costs this much. Below
+// OVER_BUDGET, so when only cheaper meatless dinners fit the budget, the budget wins.
+const MEATLESS_EXTRA = 1e8
 const RESTARTS = 4
+const PRICE_RESTARTS = 8
 const MAX_PASSES = 25
 
 export const LEFTOVER_MIN_FRACTION = 0.15
@@ -96,7 +156,17 @@ export const isMeatless = (r: PlanRecipe) => r.diet === 'vegetarian' || r.diet =
 export const MAX_RECIPE_AGE_YEARS = 5
 export const publishedSince = (weekStart: string) => `${Number(weekStart.slice(0, 4)) - MAX_RECIPE_AGE_YEARS}${weekStart.slice(4)}`
 
-export function passesFilters(r: PlanRecipe, s: Settings): boolean {
+/** Catalog items the user left out by name ("Lemons" from the full ingredient list), so they match however a recipe words them. */
+export const avoidedItems = (s: Settings, catalog: Map<ItemId, CatalogItem>): Set<ItemId> => {
+  const names = new Set(s.customAvoid.map((t) => t.trim().toLowerCase()))
+  return new Set([...catalog.values()].filter((c) => names.has(c.name.toLowerCase())).map((c) => c.id))
+}
+
+// Typed words match either number: \"anchovy\" leaves out \"Anchovies\", \"tomatoes\" leaves out \"tomato paste\".
+const singular = (text: string) =>
+  text.toLowerCase().replace(/\b(\w{2,}?)(ies|oes|s)\b/g, (w, stem: string, end: string) => (/(?:ss|us)$/.test(w) ? w : end === 'ies' ? `${stem}y` : end === 'oes' ? `${stem}o` : stem))
+
+export function passesFilters(r: PlanRecipe, s: Settings, avoided: Set<ItemId> = new Set()): boolean {
   if (s.maxMinutes !== 'any' && r.totalMinutes > s.maxMinutes) return false
   if (!r.equipment.every((e) => s.equipment.includes(e))) return false
   if (!DIET_OK[s.diet].includes(r.diet)) return false
@@ -104,8 +174,8 @@ export function passesFilters(r: PlanRecipe, s: Settings): boolean {
   if (r.avoid.some((a) => s.wontEat.includes(a))) return false
   if (!s.styles.every((st) => r.styles.includes(st))) return false
   if (s.kidFriendly && !r.kidFriendly) return false
-  const custom = s.customAvoid.map((t) => t.trim().toLowerCase()).filter(Boolean)
-  if (custom.length && r.ingredients.some((ing) => custom.some((t) => ing.name.toLowerCase().includes(t)))) return false
+  const custom = s.customAvoid.map((t) => singular(t.trim())).filter(Boolean)
+  if (custom.length && r.ingredients.some((ing) => (ing.itemId && avoided.has(ing.itemId)) || ing.also?.some((id) => avoided.has(id)) || custom.some((t) => singular(ing.name).includes(t)))) return false
   return true
 }
 
@@ -135,9 +205,13 @@ interface Prepared {
   qtys: number[] // week quantity for `people`, in the item's base unit
   quality: number
   meatless: boolean
+  meatNight: boolean // meat or fish is a real portion, not broth or anchovies in a dressing
   cuisine: number // -1 when unknown
   dish: number // index into DISHES, -1 when none
-  protein: number // item index of the main protein, -1 when none
+  hero: string | null // main ingredient family (heroOf): 'chicken', 'beans', 'eggs'
+  protein: number // index of `hero` in heroIndex, -1 when none
+  main: number // one index per main recipe: a main plans at most once a week, whatever its sides
+  sides: number[] // one index per side recipe, so the week doesn't serve rice four nights
 }
 
 const AISLES: Aisle[] = ['Produce', 'Meat & seafood', 'Dairy & eggs', 'Bakery', 'Frozen', 'Pantry', 'Oils, sauces & staples', 'Spices']
@@ -164,7 +238,10 @@ function setupWeek(input: PlanInput) {
     const r = byId.get(k.recipeId)
     if (r && nights.includes(k.day) && ![...kept.values()].includes(r)) kept.set(k.day, r)
   }
-  const keptIds = new Set([...kept.values()].map((r) => r.id))
+  // A dinner's main is the first id in "<main>+<side>": keeping or excluding a dinner covers every pairing of its main.
+  const mainOf = (id: RecipeId) => id.split('+')[0]!
+  const keptMains = new Set([...kept.values()].map((r) => mainOf(r.id)))
+  const excludedMains = new Set([...exclude].map(mainOf))
 
   // Item tables, indexed densely for the hot loop.
   const itemIndex = new Map<ItemId, number>()
@@ -180,7 +257,37 @@ function setupWeek(input: PlanInput) {
   }
 
   const cuisineIndex = new Map<string, number>()
+  const mainIndex = new Map<RecipeId, number>()
+  const heroIndex = new Map<string, number>()
+  const sideIndex = new Map<RecipeId, number>()
+  const sideRepeat: number[] = []
+  // White beans or a fried egg twice a week is the same protein twice; only rice and bread repeat cheaply.
+  const plainBasics = new Set(BASICS.filter((b) => plateOf(b.recipe.ingredients, catalog).protein < HERO_MIN_PROTEIN).map((b) => b.recipe.id))
+  const indexIn = (m: Map<RecipeId, number>, id: RecipeId) => {
+    if (!m.has(id)) m.set(id, m.size)
+    return m.get(id)!
+  }
   const jitter = new Map<RecipeId, number>()
+
+  // How much the weeks around this one already served each main ingredient, side and dish.
+  const heroRecent = new Map<ItemId, number>()
+  const sideRecent = new Map<RecipeId, number>()
+  const dishRecent = new Map<RecipeId, number>()
+  const bump = <K>(m: Map<K, number>, k: K, w: number) => m.set(k, (m.get(k) ?? 0) + w)
+  for (const { recipeId, weeksAway } of request.recent ?? []) {
+    const r = byId.get(recipeId)
+    if (!r) continue
+    const w = RECENT_DECAY[Math.abs(weeksAway) - 1] ?? 0
+    const hero = heroOf(r, catalog)
+    if (hero && w) bump(heroRecent, hero, w)
+    for (const sd of r.sides) if (w) bump(sideRecent, sd.id, w)
+    bump(dishRecent, mainOf(r.id), DISH_DECAY[Math.abs(weeksAway) - 1] ?? 0)
+  }
+  const echo = (r: PlanRecipe, hero: ItemId | null) =>
+    (hero ? (heroRecent.get(hero) ?? 0) * HERO_RECENT : 0) +
+    r.sides.reduce((a, sd) => a + (sideRecent.get(sd.id) ?? 0) * SIDE_RECENT, 0) +
+    (dishRecent.get(mainOf(r.id)) ?? 0) * DISH_RECENT
+
   const prepare = (r: PlanRecipe): Prepared => {
     const qty = new Map<number, number>()
     for (const ing of r.ingredients) {
@@ -188,14 +295,8 @@ function setupWeek(input: PlanInput) {
       const i = indexOf(ing.itemId)
       qty.set(i, (qty.get(i) ?? 0) + ing.qtyPerServing * people)
     }
-    // The main ingredient: the largest meat or fish, else the costliest fresh item (lentils in a dal).
-    // Without the fallback, the reuse bonus fills a week with three lentil dinners.
-    let protein = -1
-    for (const [i, q] of qty) if (isProtein(items[i]!) && (protein < 0 || q > qty.get(protein)!)) protein = i
-    if (protein < 0) {
-      const value = (i: number) => (qty.get(i)! / items[i]!.packageSize) * items[i]!.basePrice
-      for (const i of qty.keys()) if (!items[i]!.staple && (protein < 0 || value(i) > value(protein))) protein = i
-    }
+    const hero = heroOf(r, catalog)
+    const protein = hero ? indexIn(heroIndex, hero) : -1
     const c = cuisineKey(r.cuisine)
     if (c && !cuisineIndex.has(c)) cuisineIndex.set(c, cuisineIndex.size)
     if (!jitter.has(r.id)) jitter.set(r.id, rng() * JITTER)
@@ -203,17 +304,32 @@ function setupWeek(input: PlanInput) {
       recipe: r,
       items: [...qty.keys()],
       qtys: [...qty.values()],
-      quality: (adjustedRating(r) - PRIOR_RATING) * CENTS_PER_STAR + jitter.get(r.id)!,
+      quality: (adjustedRating(r) - PRIOR_RATING) * CENTS_PER_STAR + r.roundness * ROUNDNESS_WEIGHT + jitter.get(r.id)! - echo(r, hero),
       meatless: isMeatless(r),
+      meatNight: r.ingredients.reduce((g, ing) => {
+        const item = ing.itemId ? catalog.get(ing.itemId) : undefined
+        return item && (item.diet === 'meat' || item.diet === 'fish') ? g + plateOf([ing], catalog).protein : g
+      }, 0) >= HERO_MIN_PROTEIN,
       cuisine: c ? cuisineIndex.get(c)! : -1,
       dish: dishOf(r.title),
+      hero,
       protein,
+      main: indexIn(mainIndex, mainOf(r.id)),
+      sides: r.sides.map((sd) => {
+        const i = indexIn(sideIndex, sd.id)
+        sideRepeat[i] = plainBasics.has(sd.id) ? BASIC_REPEAT : SIDE_REPEAT
+        return i
+      }),
     }
   }
 
   // Shuffle with the seed before preparing so jitter and tie order both depend on the week.
   const since = publishedSince(weekStart)
-  const pool = recipes.filter((r) => r.published >= since && !exclude.has(r.id) && !keptIds.has(r.id) && passesFilters(r, settings))
+  const avoided = avoidedItems(settings, catalog)
+  // Excluding a side id ("don't recommend crispy fried eggs") drops every pairing that uses it.
+  const pool = recipes.filter(
+    (r) => r.published >= since && !excludedMains.has(mainOf(r.id)) && !keptMains.has(mainOf(r.id)) && !r.sides.some((sd) => exclude.has(sd.id)) && passesFilters(r, settings, avoided),
+  )
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1))
     ;[pool[i], pool[j]] = [pool[j]!, pool[i]!]
@@ -238,8 +354,9 @@ function setupWeek(input: PlanInput) {
   const seen = new Uint8Array(nItems)
   const touched = new Int32Array(nItems)
   const cuisineCount = new Int32Array(Math.max(1, cuisineIndex.size))
-  const proteinCount = new Int32Array(Math.max(1, nItems))
+  const proteinCount = new Int32Array(Math.max(1, heroIndex.size))
   const dishCount = new Int32Array(DISHES.length)
+  const sideCount = new Int32Array(Math.max(1, sideIndex.size))
 
   const slotRecipe = (plan: Int32Array, s: number): Prepared | null => {
     const fixed = keptPrepared.get(nights[s]!)
@@ -280,10 +397,12 @@ function setupWeek(input: PlanInput) {
     return { total, waste, shared }
   }
 
-  function score(plan: Int32Array): number {
+  // priceFirst scores as a cheapest-week plan does: how the search finds its way under the budget.
+  function score(plan: Int32Array, priceFirst = false): number {
     const { total, waste, shared } = totals(plan)
     let quality = 0
     let meatless = 0
+    let meatNights = 0
     let empty = 0
     let variety = 0
     for (let s = 0; s < plan.length; s++) {
@@ -294,9 +413,21 @@ function setupWeek(input: PlanInput) {
       }
       quality += p.quality
       if (p.meatless) meatless++
+      if (p.meatNight) meatNights++
       if (p.cuisine >= 0 && cuisineCount[p.cuisine]!++ > 0) variety += CUISINE_REPEAT
-      if (p.protein >= 0 && proteinCount[p.protein]!++ > 0) variety += PROTEIN_REPEAT
-      if (p.dish >= 0 && dishCount[p.dish]!++ > 0) variety += DISH_REPEAT
+      if (p.protein >= 0) {
+        const prior = proteinCount[p.protein]!++
+        if (prior > 0) variety += PROTEIN_REPEAT[Math.min(prior, PROTEIN_REPEAT.length) - 1]!
+      }
+      if (p.dish >= 0) {
+        const prior = dishCount[p.dish]!++
+        if (prior > 0) variety += DISH_REPEAT[Math.min(prior, DISH_REPEAT.length) - 1]!
+      }
+      for (const sd of p.sides) {
+        // A second night is fine for rice; a third of anything is too many.
+        const prior = sideCount[sd]!++
+        if (prior > 0) variety += sideRepeat[sd]! * (prior === 1 ? 1 : 6)
+      }
     }
     for (let s = 0; s < plan.length; s++) {
       const p = slotRecipe(plan, s)
@@ -304,29 +435,39 @@ function setupWeek(input: PlanInput) {
       if (p.cuisine >= 0) cuisineCount[p.cuisine] = 0
       if (p.protein >= 0) proteinCount[p.protein] = 0
       if (p.dish >= 0) dishCount[p.dish] = 0
+      for (const sd of p.sides) sideCount[sd] = 0
     }
     // Empty slots during greedy construction could still be filled with meatless dinners.
     const short = Math.max(0, need - meatless - empty)
-    let sc = -short * MEATLESS_SHORT
-    if (total > settings.budget) sc += -OVER_BUDGET - total
-    else if (settings.cheapestWeek) sc += -total - waste + quality * 0.01
-    else sc += quality - variety - waste * WASTE_WEIGHT + shared * REUSE_BONUS
+    // Asking for the number, not a floor: dinners without a portion of meat or fish past it count against the plan.
+    const filled = plan.length - empty
+    const extra = settings.diet === 'anything' || settings.diet === 'pescatarian' ? Math.max(0, filled - meatNights - need) : 0
+    let sc = -short * MEATLESS_SHORT - extra * MEATLESS_EXTRA
+    const liking = quality - variety - waste * WASTE_WEIGHT + shared * REUSE_BONUS
+    if (total > settings.budget) sc += -OVER_BUDGET - (total - settings.budget) * OVER_BUDGET_WEIGHT + (priceFirst ? -total : liking)
+    else if (settings.cheapestWeek || priceFirst) sc += -total - waste + quality * 0.01
+    else sc += liking
     return sc
   }
 
-  return { settings, weekStart, people, owned, nights, rng, byId, items, isOwned, cands, keptPrepared, freeSlots, prepare, score, slotRecipe }
+  return { settings, weekStart, people, owned, nights, rng, byId, items, isOwned, cands, keptPrepared, freeSlots, prepare, score, slotRecipe, mainCount: mainIndex.size }
 }
 
 export function planWeek(input: PlanInput): WeekPlan {
   const { catalog, prices, storeId } = input
-  const { weekStart, people, owned, nights, rng, cands, freeSlots, score, slotRecipe } = setupWeek(input)
+  const { settings, weekStart, people, owned, nights, rng, cands, freeSlots, score, slotRecipe, mainCount } = setupWeek(input)
 
   // ---------- Search ----------
 
-  const inPlan = new Uint8Array(cands.length)
+  // Indexed by main recipe, so one main never fills two nights with different sides.
+  const used = new Uint8Array(Math.max(1, mainCount))
+  const inPlan = { has: (c: number) => used[cands[c]!.main] === 1, set: (c: number, v: 0 | 1) => (used[cands[c]!.main] = v), clear: () => used.fill(0) }
 
-  function localSearch(plan: Int32Array): number {
-    let best = score(plan)
+  function localSearch(plan: Int32Array, priceFirst = false): number {
+    // Restarts reuse `used`, so claim this plan's mains before moving anything.
+    inPlan.clear()
+    for (const c of plan) if (c >= 0) inPlan.set(c, 1)
+    let best = score(plan, priceFirst)
     for (let pass = 0; pass < MAX_PASSES; pass++) {
       let improved = false
       const order = [...freeSlots].sort(() => rng() - 0.5)
@@ -334,9 +475,9 @@ export function planWeek(input: PlanInput): WeekPlan {
         const cur = plan[s]!
         let bestC = cur
         for (let c = 0; c < cands.length; c++) {
-          if (inPlan[c]) continue
+          if (inPlan.has(c)) continue
           plan[s] = c
-          const sc = score(plan)
+          const sc = score(plan, priceFirst)
           if (sc > best + 1e-6) {
             best = sc
             bestC = c
@@ -344,8 +485,8 @@ export function planWeek(input: PlanInput): WeekPlan {
         }
         plan[s] = bestC
         if (bestC !== cur) {
-          if (cur >= 0) inPlan[cur] = 0
-          inPlan[bestC] = 1
+          if (cur >= 0) inPlan.set(cur, 0)
+          inPlan.set(bestC, 1)
           improved = true
         }
       }
@@ -354,36 +495,37 @@ export function planWeek(input: PlanInput): WeekPlan {
     return best
   }
 
-  function greedy(): Int32Array {
+  function greedy(priceFirst = false): Int32Array {
     const plan = new Int32Array(nights.length).fill(-1)
-    inPlan.fill(0)
+    inPlan.clear()
     for (const s of freeSlots) {
       let best = -Infinity
       let bestC = -1
       for (let c = 0; c < cands.length; c++) {
-        if (inPlan[c]) continue
+        if (inPlan.has(c)) continue
         plan[s] = c
-        const sc = score(plan)
+        const sc = score(plan, priceFirst)
         if (sc > best) {
           best = sc
           bestC = c
         }
       }
       plan[s] = bestC
-      if (bestC >= 0) inPlan[bestC] = 1
+      if (bestC >= 0) inPlan.set(bestC, 1)
     }
     return plan
   }
 
   function randomStart(): Int32Array {
     const plan = new Int32Array(nights.length).fill(-1)
-    inPlan.fill(0)
+    inPlan.clear()
     for (const [n, s] of freeSlots.entries()) {
       if (n >= cands.length) break
       let c = Math.floor(rng() * cands.length)
-      while (inPlan[c]) c = (c + 1) % cands.length
+      for (let tries = 0; inPlan.has(c) && tries < cands.length; tries++) c = (c + 1) % cands.length
+      if (inPlan.has(c)) break
       plan[s] = c
-      inPlan[c] = 1
+      inPlan.set(c, 1)
     }
     return plan
   }
@@ -396,6 +538,25 @@ export function planWeek(input: PlanInput): WeekPlan {
     if (sc > bestScore) {
       bestScore = sc
       bestPlan = plan
+    }
+  }
+
+  // One-dinner moves can't climb back under the budget once every week they reach is over it: each move on
+  // its own still leaves the week over. So when the best week is over, find the cheapest week, then improve it
+  // with the full objective; moves that would leave the budget lose, so it stays under when it starts there.
+  if (bestScore <= -OVER_BUDGET / 2 || settings.cheapestWeek) {
+    // Cheap weeks share packages, so price has many local minima: restart from random weeks too.
+    let cheap = greedy(true)
+    let cheapScore = localSearch(cheap, true)
+    for (let r = 0; r < PRICE_RESTARTS && cands.length > freeSlots.length; r++) {
+      const plan = randomStart()
+      const sc = localSearch(plan, true)
+      if (sc > cheapScore) [cheap, cheapScore] = [plan, sc]
+    }
+    const sc = localSearch(cheap)
+    if (sc > bestScore) {
+      bestScore = sc
+      bestPlan = cheap
     }
   }
 
@@ -442,7 +603,7 @@ export function swapOptions(input: PlanInput, day: Weekday, replacing: RecipeId)
   })
 
   const fit = [...ranked].sort((a, b) => b.score - CHURN_COST * b.churn - (a.score - CHURN_COST * a.churn)).slice(0, FIT_OPTIONS)
-  const proteinId = (p: Prepared | null) => (p && p.protein >= 0 ? w.items[p.protein]!.id : null)
+  const proteinId = (p: Prepared | null) => p?.hero ?? null
   const differs = (p: Prepared) =>
     (!oldP || oldP.cuisine < 0 || p.cuisine !== oldP.cuisine) && (proteinId(p) === null || proteinId(p) !== proteinId(oldP))
   const rest = ranked.filter((r) => !fit.includes(r)).sort((a, b) => b.score - a.score)
@@ -562,6 +723,7 @@ export function buildPlan(chosen: { day: Weekday; recipe: PlanRecipe }[], ctx: B
       image: recipe.image,
       cuisine: recipe.cuisine,
       totalMinutes: recipe.totalMinutes,
+      sides: recipe.sides,
       costPerServing: Math.round((recipeCost.get(recipe.id) ?? 0) / people) as Cents,
     }))
     .sort((a, b) => a.day - b.day)

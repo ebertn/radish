@@ -401,6 +401,10 @@ const SEEDS: RecipeSeed[] = [
 function toRecipe(seed: RecipeSeed): Recipe {
   return {
     id: seed.id,
+    course: 'main',
+    serveWith: [],
+    sides: [],
+    roundness: 1,
     url: `https://cooking.nytimes.com/recipes/${seed.id}`,
     title: seed.title,
     image: IMAGE,
@@ -482,7 +486,7 @@ export async function fixturePlan(req: PlanRequest): Promise<WeekPlan> {
     if (!recipeId) continue
     used.add(recipeId)
     const r = RECIPES.get(recipeId)!
-    dinners.push({ day, recipeId, title: r.title, image: r.image, cuisine: r.cuisine, totalMinutes: r.totalMinutes, costPerServing: Math.round(COST[recipeId]! * factor) })
+    dinners.push({ day, recipeId, title: r.title, image: r.image, cuisine: r.cuisine, totalMinutes: r.totalMinutes, sides: [], costPerServing: Math.round(COST[recipeId]! * factor) })
   }
 
   const owned = new Set(req.owned)

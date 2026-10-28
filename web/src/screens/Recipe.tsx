@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import type React from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { ingredientPhoto, type IsoDate, type Recipe as RecipeT, type Step, type Weekday } from '../../../shared/domain'
 import { formatAmount, scaleAmount } from '../../../shared/quantity'
 import { ArrowUp, BookmarkIcon, CheckCircle, ChevronLeft, PencilIcon, QuestionIcon, ShareIcon, ThumbDown, ThumbUp, TimerIcon } from '../components/Icons'
@@ -9,6 +10,7 @@ import { todayIso } from '../dates'
 import { minutes, money, plural, titleCase } from '../format'
 import { back, openSheet } from '../nav'
 import { useApp } from '../state'
+import { askDontRecommend } from './Sheets'
 
 export function RecipeScreen({ id, weekStart, day }: { id: string; weekStart?: IsoDate; day?: Weekday }) {
   const recipe = useRecipe(id)
@@ -52,6 +54,7 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
     }
     return null
   })
+  const sides = recipe.sides ?? []
   const photos = useMemo(() => {
     const byId = new Map((catalog ?? []).map((c) => [c.id, c]))
     const seen = new Map<string, { name: string; src: string }>()
@@ -79,12 +82,13 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
 
   return (
     <>
-      <div className="hero">
-        <img src={recipe.image} alt="" draggable={false} />
-      </div>
+      <Hero main={recipe.image} sides={sides.slice(0, 2).map((x) => x.image)} />
       <article className="recipe-sheet">
         <div className="recipe-title-row">
-          <h1 className="recipe-title">{recipe.title}</h1>
+          <div>
+            <h1 className="recipe-title">{recipe.title}</h1>
+            {sides.length > 0 && <p className="recipe-sides">with {sides.map((x) => x.title.toLowerCase()).join(' & ')}</p>}
+          </div>
           <div className="recipe-actions">
             <div className="recipe-icons">
               <button type="button" aria-label="Share" onClick={share}>
@@ -158,11 +162,18 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
         </div>
         <table className="ing-table">
           <tbody>
-            {recipe.ingredients.map((i) => (
-              <tr key={i.raw}>
+            {recipe.ingredients.map((i, n) => (
+              <Fragment key={`${i.part ?? ''}|${i.raw}`}>
+                {sides.length > 0 && i.part !== recipe.ingredients[n - 1]?.part && (
+                  <tr className="ing-part">
+                    <th colSpan={2}>{i.part}</th>
+                  </tr>
+                )}
+                <tr>
                 <td className="amt">{i.amount === null ? 'to taste' : formatAmount(scaleAmount(i.amount, servings), i.unit)}</td>
                 <td className="name">{titleCase(i.name)}</td>
-              </tr>
+                </tr>
+              </Fragment>
             ))}
           </tbody>
         </table>
@@ -178,7 +189,7 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
           <section key={p.title} className="phase">
             <header>
               <h3>{p.title}</h3>
-              <span>{minutes(p.minutes)}</span>
+              {p.minutes > 0 && <span>{minutes(p.minutes)}</span>}
             </header>
             <ol>
               {p.steps.map((s, k) => (
@@ -208,10 +219,18 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
               <ThumbDown size={24} filled={thumbs.mine === -1} /> {thumbs.down}
             </button>
           </div>
+          <button type="button" className="dont-recommend" onClick={() => askDontRecommend({ recipeId: recipe.id.split('+')[0]!, title: recipe.title, image: recipe.image, cuisine: recipe.cuisine }, sides)}>
+            Don’t recommend this
+          </button>
           <p className="footnote">Ratings are new — the counts are still filling in.</p>
           <a className="nyt-link" href={recipe.url} target="_blank" rel="noreferrer">
             Original recipe on NYT Cooking
           </a>
+          {sides.filter((x) => x.url).map((x) => (
+            <a key={x.id} className="nyt-link" href={x.url} target="_blank" rel="noreferrer">
+              {x.title} on NYT Cooking
+            </a>
+          ))}
           {recipe.macros && (
             <p className="macros">
               Per serving · {recipe.macros.calories} cal · {recipe.macros.protein}g protein · {recipe.macros.carbs}g carbs · {recipe.macros.fat}g fat
@@ -290,6 +309,38 @@ function CookedBar({ recipe }: { recipe: RecipeT }) {
       >
         <CheckCircle size={22} /> {done ? 'Cooked' : 'I cooked it'}
       </button>
+    </div>
+  )
+}
+
+// The main fills the left of the photo; each side gets a wedge on the right, its photo centered in that wedge.
+// Shapes are in percent of the hero box; the white lines trace the same edges.
+const WEDGES: Record<number, { clip: string; box: React.CSSProperties }[]> = {
+  1: [{ clip: 'polygon(100% 0, 100% 100%, 30% 100%)', box: { left: '30%', width: '70%', top: 0, height: '100%' } }],
+  2: [
+    { clip: 'polygon(100% 0, 100% 100%, 65% 50%)', box: { left: '62%', width: '38%', top: 0, height: '100%' } },
+    { clip: 'polygon(65% 50%, 100% 100%, 30% 100%)', box: { left: '30%', width: '70%', top: '45%', height: '55%' } },
+  ],
+}
+const CUTS: Record<number, string[]> = { 1: ['M100 0 L30 100'], 2: ['M100 0 L30 100', 'M65 50 L100 100'] }
+
+function Hero({ main, sides }: { main: string; sides: string[] }) {
+  const wedges = WEDGES[sides.length] ?? []
+  return (
+    <div className="hero">
+      <img src={main} alt="" draggable={false} style={sides.length ? { clipPath: 'polygon(0 0, 100% 0, 30% 100%, 0 100%)' } : undefined} />
+      {sides.map((src, n) => (
+        <div key={n} className="hero-side" style={{ clipPath: wedges[n]!.clip }}>
+          <img src={src} alt="" draggable={false} style={wedges[n]!.box} />
+        </div>
+      ))}
+      {sides.length > 0 && (
+        <svg className="hero-cuts" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          {CUTS[sides.length]!.map((d) => (
+            <path key={d} d={d} />
+          ))}
+        </svg>
+      )}
     </div>
   )
 }
