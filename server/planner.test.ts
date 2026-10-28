@@ -141,6 +141,19 @@ describe('planWeek', () => {
     expect(plan.total).toBeGreaterThan(1_00)
   })
 
+  it('over budget, still avoids a repeat that saves only a little', () => {
+    const items = [item('a', { basePrice: 3_00 }), item('b', { basePrice: 3_00 }), item('c', { basePrice: 3_50 })]
+    const rs = [
+      recipe('pasta-a', { a: 100 }, { title: 'Lemon Pasta' }),
+      recipe('pasta-b', { b: 100 }, { title: 'Garlic Pasta' }),
+      recipe('stew', { c: 100 }, { title: 'Bean Stew' }),
+    ]
+    // Nothing fits $1. Two pastas are 50 cents cheaper than pasta and stew, which isn't worth a week of pasta.
+    const plan = run(items, rs, { settings: settings({ budget: 1_00 }) })
+    expect(ids(plan).filter((id) => id.startsWith('pasta'))).toHaveLength(1)
+    expect(ids(plan)).toContain('stew')
+  })
+
   it('prefers a pair that shares a perishable package over a pair that wastes it', () => {
     // Every recipe uses half a $6 package of a 5-day fridge green. Arugula A + arugula B buys one
     // package with nothing left; any other pair leaves two half packages ($6 of spoilage) behind.

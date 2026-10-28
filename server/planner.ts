@@ -50,7 +50,9 @@ const RECENT_DECAY = [1, 0.6, 0.35, 0.2]
 const DISH_DECAY = [1, 1, 1, 0.7, 0.5, 0.3]
 // Grams of protein food per serving (shared/plate.ts) that make an item the main ingredient: about one egg.
 const HERO_MIN_PROTEIN = 40
-const DISH_REPEAT = 400
+// A dish format's (pasta, tacos, soup) 2nd, 3rd and later dinners in a week. Steep after two, so swaps that
+// reuse the cart's spaghetti can't stack up a week of pasta.
+const DISH_REPEAT = [400, 1500, 4000]
 // Rice twice a week is normal; the same NYT side recipe or protein side twice is the same dish twice.
 const BASIC_REPEAT = 250
 const SIDE_REPEAT = 2500
@@ -115,6 +117,9 @@ const cuisineKey = (c: string): string => c.trim().toLowerCase().split(/\s+/)[0]
 const WASTE_WEIGHT = 4
 const REUSE_BONUS = 150 // per extra dinner that uses a non-staple already in the cart
 const OVER_BUDGET = 1e9
+// Past the budget each cent over counts this much against the plan, but ratings and variety still count. Pure
+// price made every swap in a nearly full week the cheapest pasta again, however many the week had.
+const OVER_BUDGET_WEIGHT = 3
 const MEATLESS_SHORT = 1e12
 const RESTARTS = 4
 const MAX_PASSES = 25
@@ -391,7 +396,10 @@ function setupWeek(input: PlanInput) {
         const prior = proteinCount[p.protein]!++
         if (prior > 0) variety += PROTEIN_REPEAT[Math.min(prior, PROTEIN_REPEAT.length) - 1]!
       }
-      if (p.dish >= 0 && dishCount[p.dish]!++ > 0) variety += DISH_REPEAT
+      if (p.dish >= 0) {
+        const prior = dishCount[p.dish]!++
+        if (prior > 0) variety += DISH_REPEAT[Math.min(prior, DISH_REPEAT.length) - 1]!
+      }
       for (const sd of p.sides) {
         // A second night is fine for rice; a third of anything is too many.
         const prior = sideCount[sd]!++
@@ -409,9 +417,10 @@ function setupWeek(input: PlanInput) {
     // Empty slots during greedy construction could still be filled with meatless dinners.
     const short = Math.max(0, need - meatless - empty)
     let sc = -short * MEATLESS_SHORT
-    if (total > settings.budget) sc += -OVER_BUDGET - total
+    const liking = quality - variety - waste * WASTE_WEIGHT + shared * REUSE_BONUS
+    if (total > settings.budget) sc += -OVER_BUDGET - (total - settings.budget) * OVER_BUDGET_WEIGHT + liking
     else if (settings.cheapestWeek) sc += -total - waste + quality * 0.01
-    else sc += quality - variety - waste * WASTE_WEIGHT + shared * REUSE_BONUS
+    else sc += liking
     return sc
   }
 
