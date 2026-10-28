@@ -141,6 +141,19 @@ describe('planWeek', () => {
     expect(plan.total).toBeGreaterThan(1_00)
   })
 
+  it('finds the week under budget even when every one-dinner change from the best-rated week stays over', () => {
+    const pricey = 'abcdefghijklmnopqrst'.split('').map((id) => item(id, { basePrice: 7_00 }))
+    const cheap = ['w', 'x', 'y', 'z'].map((id) => item(id, { basePrice: 5_00 }))
+    const rs = [
+      ...pricey.map((i) => recipe(`top-${i.id}`, { [i.id]: 100 }, { rating: 5, ratingCount: 2000 })),
+      ...cheap.map((i) => recipe(`ok-${i.id}`, { [i.id]: 100 }, { rating: 4, ratingCount: 2000 })),
+    ]
+    // Any week with a $7 dinner is $22 or more. Only the four $5 dinners fit $20, and a random start
+    // rarely holds three of them, the most one change can fix.
+    const plan = run([...pricey, ...cheap], rs, { settings: settings({ nights: [0, 1, 2, 3], budget: 20_00 }) })
+    expect(ids(plan)).toEqual(['ok-w', 'ok-x', 'ok-y', 'ok-z'])
+  })
+
   it('over budget, still avoids a repeat that saves only a little', () => {
     const items = [item('a', { basePrice: 3_00 }), item('b', { basePrice: 3_00 }), item('c', { basePrice: 3_50 })]
     const rs = [
@@ -223,6 +236,9 @@ describe('planWeek', () => {
     const rs = [recipe('lemony', { lemon: 50 }, { rating: 5, ratingCount: 2000 }), recipe('plain', { rice: 50 })]
     const plan = run(items, rs, { settings: settings({ nights: [0], customAvoid: ['Lemons'] }) })
     expect(ids(plan)).toEqual(['plain'])
+    // Typed text matches singular and plural: \"anchovy\" leaves out a line named \"Anchovies\".
+    const salty = [recipe('salty', { rice: 50 }, { rating: 5, ratingCount: 2000, ingredients: [{ raw: '6 anchovies', name: 'Anchovies', amount: 6, unit: '', itemId: null, qtyPerServing: 0 }] }), recipe('plain', { rice: 50 })]
+    expect(ids(run(items, salty, { settings: settings({ nights: [0], customAvoid: ['anchovy'] }) }))).toEqual(['plain'])
   })
 
   it('honors the meatless-night count even when meat dinners rate higher', () => {

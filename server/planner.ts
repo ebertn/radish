@@ -125,6 +125,7 @@ const MEATLESS_SHORT = 1e12
 // OVER_BUDGET, so when only cheaper meatless dinners fit the budget, the budget wins.
 const MEATLESS_EXTRA = 1e8
 const RESTARTS = 4
+const PRICE_RESTARTS = 8
 const MAX_PASSES = 25
 
 export const LEFTOVER_MIN_FRACTION = 0.15
@@ -161,6 +162,10 @@ export const avoidedItems = (s: Settings, catalog: Map<ItemId, CatalogItem>): Se
   return new Set([...catalog.values()].filter((c) => names.has(c.name.toLowerCase())).map((c) => c.id))
 }
 
+// Typed words match either number: \"anchovy\" leaves out \"Anchovies\", \"tomatoes\" leaves out \"tomato paste\".
+const singular = (text: string) =>
+  text.toLowerCase().replace(/\b(\w{2,}?)(ies|oes|s)\b/g, (w, stem: string, end: string) => (/(?:ss|us)$/.test(w) ? w : end === 'ies' ? `${stem}y` : end === 'oes' ? `${stem}o` : stem))
+
 export function passesFilters(r: PlanRecipe, s: Settings, avoided: Set<ItemId> = new Set()): boolean {
   if (s.maxMinutes !== 'any' && r.totalMinutes > s.maxMinutes) return false
   if (!r.equipment.every((e) => s.equipment.includes(e))) return false
@@ -169,8 +174,8 @@ export function passesFilters(r: PlanRecipe, s: Settings, avoided: Set<ItemId> =
   if (r.avoid.some((a) => s.wontEat.includes(a))) return false
   if (!s.styles.every((st) => r.styles.includes(st))) return false
   if (s.kidFriendly && !r.kidFriendly) return false
-  const custom = s.customAvoid.map((t) => t.trim().toLowerCase()).filter(Boolean)
-  if (custom.length && r.ingredients.some((ing) => (ing.itemId && avoided.has(ing.itemId)) || custom.some((t) => ing.name.toLowerCase().includes(t)))) return false
+  const custom = s.customAvoid.map((t) => singular(t.trim())).filter(Boolean)
+  if (custom.length && r.ingredients.some((ing) => (ing.itemId && avoided.has(ing.itemId)) || ing.also?.some((id) => avoided.has(id)) || custom.some((t) => singular(ing.name).includes(t)))) return false
   return true
 }
 
@@ -392,7 +397,8 @@ function setupWeek(input: PlanInput) {
     return { total, waste, shared }
   }
 
-  function score(plan: Int32Array): number {
+  // priceFirst scores as a cheapest-week plan does: how the search finds its way under the budget.
+  function score(plan: Int32Array, priceFirst = false): number {
     const { total, waste, shared } = totals(plan)
     let quality = 0
     let meatless = 0
@@ -438,8 +444,8 @@ function setupWeek(input: PlanInput) {
     const extra = settings.diet === 'anything' || settings.diet === 'pescatarian' ? Math.max(0, filled - meatNights - need) : 0
     let sc = -short * MEATLESS_SHORT - extra * MEATLESS_EXTRA
     const liking = quality - variety - waste * WASTE_WEIGHT + shared * REUSE_BONUS
-    if (total > settings.budget) sc += -OVER_BUDGET - (total - settings.budget) * OVER_BUDGET_WEIGHT + liking
-    else if (settings.cheapestWeek) sc += -total - waste + quality * 0.01
+    if (total > settings.budget) sc += -OVER_BUDGET - (total - settings.budget) * OVER_BUDGET_WEIGHT + (priceFirst ? -total : liking)
+    else if (settings.cheapestWeek || priceFirst) sc += -total - waste + quality * 0.01
     else sc += liking
     return sc
   }
@@ -449,7 +455,7 @@ function setupWeek(input: PlanInput) {
 
 export function planWeek(input: PlanInput): WeekPlan {
   const { catalog, prices, storeId } = input
-  const { weekStart, people, owned, nights, rng, cands, freeSlots, score, slotRecipe, mainCount } = setupWeek(input)
+  const { settings, weekStart, people, owned, nights, rng, cands, freeSlots, score, slotRecipe, mainCount } = setupWeek(input)
 
   // ---------- Search ----------
 
@@ -457,8 +463,11 @@ export function planWeek(input: PlanInput): WeekPlan {
   const used = new Uint8Array(Math.max(1, mainCount))
   const inPlan = { has: (c: number) => used[cands[c]!.main] === 1, set: (c: number, v: 0 | 1) => (used[cands[c]!.main] = v), clear: () => used.fill(0) }
 
-  function localSearch(plan: Int32Array): number {
-    let best = score(plan)
+  function localSearch(plan: Int32Array, priceFirst = false): number {
+    // Restarts reuse `used`, so claim this plan's mains before moving anything.
+    inPlan.clear()
+    for (const c of plan) if (c >= 0) inPlan.set(c, 1)
+    let best = score(plan, priceFirst)
     for (let pass = 0; pass < MAX_PASSES; pass++) {
       let improved = false
       const order = [...freeSlots].sort(() => rng() - 0.5)
@@ -468,7 +477,7 @@ export function planWeek(input: PlanInput): WeekPlan {
         for (let c = 0; c < cands.length; c++) {
           if (inPlan.has(c)) continue
           plan[s] = c
-          const sc = score(plan)
+          const sc = score(plan, priceFirst)
           if (sc > best + 1e-6) {
             best = sc
             bestC = c
@@ -486,7 +495,7 @@ export function planWeek(input: PlanInput): WeekPlan {
     return best
   }
 
-  function greedy(): Int32Array {
+  function greedy(priceFirst = false): Int32Array {
     const plan = new Int32Array(nights.length).fill(-1)
     inPlan.clear()
     for (const s of freeSlots) {
@@ -495,7 +504,7 @@ export function planWeek(input: PlanInput): WeekPlan {
       for (let c = 0; c < cands.length; c++) {
         if (inPlan.has(c)) continue
         plan[s] = c
-        const sc = score(plan)
+        const sc = score(plan, priceFirst)
         if (sc > best) {
           best = sc
           bestC = c
@@ -529,6 +538,25 @@ export function planWeek(input: PlanInput): WeekPlan {
     if (sc > bestScore) {
       bestScore = sc
       bestPlan = plan
+    }
+  }
+
+  // One-dinner moves can't climb back under the budget once every week they reach is over it: each move on
+  // its own still leaves the week over. So when the best week is over, find the cheapest week, then improve it
+  // with the full objective; moves that would leave the budget lose, so it stays under when it starts there.
+  if (bestScore <= -OVER_BUDGET / 2 || settings.cheapestWeek) {
+    // Cheap weeks share packages, so price has many local minima: restart from random weeks too.
+    let cheap = greedy(true)
+    let cheapScore = localSearch(cheap, true)
+    for (let r = 0; r < PRICE_RESTARTS && cands.length > freeSlots.length; r++) {
+      const plan = randomStart()
+      const sc = localSearch(plan, true)
+      if (sc > cheapScore) [cheap, cheapScore] = [plan, sc]
+    }
+    const sc = localSearch(cheap)
+    if (sc > bestScore) {
+      bestScore = sc
+      bestPlan = cheap
     }
   }
 
