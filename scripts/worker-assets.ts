@@ -1,13 +1,14 @@
 // Writes the recipe data the Worker serves as static assets into dist/data, after `vite build`:
-// one file per recipe for /api/recipes/:id, and the planner's slice for /api/plan-recipes.
+// one file per recipe, side and paired meal for /api/recipes/:id, and the planner's slice of meals for /api/plan-recipes.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { planSlice } from '../server/app.ts'
-import { loadRecipes } from '../server/recipes/index.ts'
+import { getRecipe, loadMeals, loadRecipes } from '../server/recipes/index.ts'
 
-const recipes = loadRecipes()
+const meals = loadMeals()
+const ids = new Set([...loadRecipes(), ...meals].map((r) => r.id))
 mkdirSync('dist/data/recipes', { recursive: true })
-for (const r of recipes) writeFileSync(`dist/data/recipes/${r.id}.json`, JSON.stringify(r))
+for (const id of ids) writeFileSync(`dist/data/recipes/${id}.json`, JSON.stringify(getRecipe(id)))
 // The cutoff only moves forward, so the slice stays a superset of what the planner allows after this build.
-const slice = planSlice(recipes, Date.now())
+const slice = planSlice(meals, Date.now())
 writeFileSync('dist/data/plan-recipes.json', JSON.stringify(slice))
-console.log(`wrote ${recipes.length} recipes and a plan slice of ${slice.length}`)
+console.log(`wrote ${ids.size} recipes and a plan slice of ${slice.length}`)

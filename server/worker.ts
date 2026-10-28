@@ -28,7 +28,8 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(req.url)
     if (pathname === '/api/plan-recipes') return asset(env, req, '/data/plan-recipes.json')
-    const recipe = /^\/api\/recipes\/([\w-]+)$/.exec(pathname)
+    // Paired meals have ids like `main+side`, which arrive percent-encoded.
+    const recipe = /^\/api\/recipes\/([\w+-]+)$/.exec(decodeURIComponent(pathname))
     if (recipe) {
       const res = await asset(env, req, `/data/recipes/${recipe[1]}.json`)
       // A missing file comes back as the single-page app's index.html.
