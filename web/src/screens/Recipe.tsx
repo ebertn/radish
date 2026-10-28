@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { ingredientPhoto, type IsoDate, type Recipe as RecipeT, type Step, type Weekday } from '../../../shared/domain'
 import { formatAmount, scaleAmount } from '../../../shared/quantity'
 import { ArrowUp, BookmarkIcon, CheckCircle, ChevronLeft, PencilIcon, QuestionIcon, ShareIcon, ThumbDown, ThumbUp, TimerIcon } from '../components/Icons'
@@ -52,6 +52,7 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
     }
     return null
   })
+  const sides = recipe.sides ?? []
   const photos = useMemo(() => {
     const byId = new Map((catalog ?? []).map((c) => [c.id, c]))
     const seen = new Map<string, { name: string; src: string }>()
@@ -84,7 +85,10 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
       </div>
       <article className="recipe-sheet">
         <div className="recipe-title-row">
-          <h1 className="recipe-title">{recipe.title}</h1>
+          <div>
+            <h1 className="recipe-title">{recipe.title}</h1>
+            {sides.length > 0 && <p className="recipe-sides">with {sides.map((x) => x.title.toLowerCase()).join(' & ')}</p>}
+          </div>
           <div className="recipe-actions">
             <div className="recipe-icons">
               <button type="button" aria-label="Share" onClick={share}>
@@ -158,11 +162,18 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
         </div>
         <table className="ing-table">
           <tbody>
-            {recipe.ingredients.map((i) => (
-              <tr key={i.raw}>
+            {recipe.ingredients.map((i, n) => (
+              <Fragment key={`${i.part ?? ''}|${i.raw}`}>
+                {sides.length > 0 && i.part !== recipe.ingredients[n - 1]?.part && (
+                  <tr className="ing-part">
+                    <th colSpan={2}>{i.part}</th>
+                  </tr>
+                )}
+                <tr>
                 <td className="amt">{i.amount === null ? 'to taste' : formatAmount(scaleAmount(i.amount, servings), i.unit)}</td>
                 <td className="name">{titleCase(i.name)}</td>
-              </tr>
+                </tr>
+              </Fragment>
             ))}
           </tbody>
         </table>
@@ -178,7 +189,7 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
           <section key={p.title} className="phase">
             <header>
               <h3>{p.title}</h3>
-              <span>{minutes(p.minutes)}</span>
+              {p.minutes > 0 && <span>{minutes(p.minutes)}</span>}
             </header>
             <ol>
               {p.steps.map((s, k) => (
@@ -212,6 +223,11 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
           <a className="nyt-link" href={recipe.url} target="_blank" rel="noreferrer">
             Original recipe on NYT Cooking
           </a>
+          {sides.filter((x) => x.url).map((x) => (
+            <a key={x.id} className="nyt-link" href={x.url} target="_blank" rel="noreferrer">
+              {x.title} on NYT Cooking
+            </a>
+          ))}
           {recipe.macros && (
             <p className="macros">
               Per serving · {recipe.macros.calories} cal · {recipe.macros.protein}g protein · {recipe.macros.carbs}g carbs · {recipe.macros.fat}g fat

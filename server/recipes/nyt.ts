@@ -22,6 +22,7 @@ export interface NytRecipeJsonLd {
   datePublished?: string // ISO timestamp
   recipeCuisine?: string
   recipeCategory?: string
+  description?: string
   keywords?: string
   recipeIngredient?: string[]
   recipeInstructions?: ({ '@type'?: string; text?: string } | string)[]

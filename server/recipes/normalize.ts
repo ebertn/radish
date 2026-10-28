@@ -8,6 +8,9 @@ import { parseIngredientLine, parseServings } from './ingredient.ts'
 import { buildMatcher, NOTHING, toBaseQty, tokens, type Matcher } from './match.ts'
 import type { NytRecipeJsonLd } from './nyt.ts'
 import { toPhases } from './steps.ts'
+import { balance, plateOf } from '../../shared/plate.ts'
+
+const catalogOf = (items: (CatalogItem | null)[]) => new Map(items.filter((i): i is CatalogItem => !!i).map((i) => [i.id, i]))
 
 export interface RawRecipe {
   id: string
@@ -17,6 +20,19 @@ export interface RawRecipe {
 
 // NYT tags sides "Dinner" too ("Sweet Potato Fries: Dinner, Side Dish"), so only "Main Course" marks a dinner.
 const MAIN_CATEGORY = /\b(?:main course|main dish)\b/i
+const SIDE_CATEGORY = /\bside dish\b/i
+
+export function courseOf(j: NytRecipeJsonLd): 'main' | 'side' | null {
+  const category = j.recipeCategory ?? ''
+  return MAIN_CATEGORY.test(category) ? 'main' : SIDE_CATEGORY.test(category) ? 'side' : null
+}
+
+// NYT's own pairing advice, from the description and the last step: "serve with rice or a green salad".
+const SERVE_WITH = /\bserve(?:d)?(?: (?:it|them|this))?(?: hot| warm)?(?: (?:with|over|alongside|on))\s+([^.;:!?]{3,90})/gi
+export function serveWithOf(j: NytRecipeJsonLd): string[] {
+  const texts = [j.description ?? '', ...instructionTexts(j.recipeInstructions).slice(-2)].map(decode)
+  return [...new Set(texts.flatMap((t) => [...t.matchAll(SERVE_WITH)].map((m) => m[1]!.trim().toLowerCase())))]
+}
 const NON_DINNER_TITLE = /\b(?:cakes?|cookies?|brownies?|blondies?|muffins?|scones?|cocktail|smoothie|lemonade|ice cream|sorbet|granola|pancakes?|waffles?|cupcakes?|pudding|cobbler|crumble|crisp|tart|jam|pickles?|chutney|vinaigrette|salsa|pesto|aioli|mayonnaise|spice rub|syrup|bread|rolls|biscuits|cheesecake|frosting|fudge|truffles)$/i
 const NON_DINNER_KEYWORDS = /\b(?:dessert|cocktail|baking)\b/i
 
@@ -25,14 +41,15 @@ export function skipReason(j: NytRecipeJsonLd, totalMinutes: number | null, imag
   if (!(rating >= 4)) return 'rating < 4'
   const category = j.recipeCategory ?? ''
   const title = (j.name ?? '').trim()
-  const isMain = MAIN_CATEGORY.test(category)
-  if (!isMain) return 'not a main course'
+  const course = courseOf(j)
+  const isMain = course === 'main'
+  if (!course) return 'not a main or side'
   if (NON_DINNER_TITLE.test(title) || NON_DINNER_KEYWORDS.test(category)) return 'not dinner (title)'
   if (!isMain && NON_DINNER_KEYWORDS.test(j.keywords ?? '')) return 'not dinner (keywords)'
   if (totalMinutes === null) return 'no total time'
   if (totalMinutes > 120) return 'over 120 min'
   if (totalMinutes < 10) return 'under 10 min'
-  if (ingredientLines(j).length < 4) return 'under 4 ingredients'
+  if (ingredientLines(j).length < (isMain ? 4 : 3)) return 'too few ingredients'
   if (needsUnaskedEquipment(title, instructionTexts(j.recipeInstructions).join(' '))) return 'needs pressure cooker or grill'
   if (!image) return 'no image'
   return null
@@ -166,6 +183,10 @@ export function normalizeRecipe(r: RawRecipe, matcher: Matcher): { recipe: Recip
     cleanup: deriveCleanup(instructions),
     kidFriendly: deriveKidFriendly(x, avoid, difficulty),
     macros: macrosOf(j.nutrition),
+    course: courseOf(j)!,
+    serveWith: serveWithOf(j),
+    sides: [],
+    roundness: balance(plateOf(ingredients, catalogOf(items), macrosOf(j.nutrition))),
   }
   return { recipe, reason: null, lines }
 }

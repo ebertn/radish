@@ -37,6 +37,11 @@ const JITTER = 200 // per-recipe seeded noise so different weeks get different p
 const CUISINE_REPEAT = 300
 const PROTEIN_REPEAT = 400
 const DISH_REPEAT = 400
+// Rice twice a week is normal; the same NYT side recipe twice is the same dish twice.
+const BASIC_REPEAT = 250
+const SIDE_REPEAT = 2500
+// A plate with a protein, a vegetable and a starch beats a two-part one by up to this much ($3 of the score); every candidate is a full dinner already.
+const ROUNDNESS_WEIGHT = 300
 
 // Dish formats a week shouldn't repeat, matched against the title. Index = format id.
 const DISHES: RegExp[] = [
@@ -138,6 +143,8 @@ interface Prepared {
   cuisine: number // -1 when unknown
   dish: number // index into DISHES, -1 when none
   protein: number // item index of the main protein, -1 when none
+  main: number // one index per main recipe: a main plans at most once a week, whatever its sides
+  sides: number[] // one index per side recipe, so the week doesn't serve rice four nights
 }
 
 const AISLES: Aisle[] = ['Produce', 'Meat & seafood', 'Dairy & eggs', 'Bakery', 'Frozen', 'Pantry', 'Oils, sauces & staples', 'Spices']
@@ -164,7 +171,10 @@ function setupWeek(input: PlanInput) {
     const r = byId.get(k.recipeId)
     if (r && nights.includes(k.day) && ![...kept.values()].includes(r)) kept.set(k.day, r)
   }
-  const keptIds = new Set([...kept.values()].map((r) => r.id))
+  // A dinner's main is the first id in "<main>+<side>": keeping or excluding a dinner covers every pairing of its main.
+  const mainOf = (id: RecipeId) => id.split('+')[0]!
+  const keptMains = new Set([...kept.values()].map((r) => mainOf(r.id)))
+  const excludedMains = new Set([...exclude].map(mainOf))
 
   // Item tables, indexed densely for the hot loop.
   const itemIndex = new Map<ItemId, number>()
@@ -180,6 +190,13 @@ function setupWeek(input: PlanInput) {
   }
 
   const cuisineIndex = new Map<string, number>()
+  const mainIndex = new Map<RecipeId, number>()
+  const sideIndex = new Map<RecipeId, number>()
+  const sideRepeat: number[] = []
+  const indexIn = (m: Map<RecipeId, number>, id: RecipeId) => {
+    if (!m.has(id)) m.set(id, m.size)
+    return m.get(id)!
+  }
   const jitter = new Map<RecipeId, number>()
   const prepare = (r: PlanRecipe): Prepared => {
     const qty = new Map<number, number>()
@@ -203,17 +220,23 @@ function setupWeek(input: PlanInput) {
       recipe: r,
       items: [...qty.keys()],
       qtys: [...qty.values()],
-      quality: (adjustedRating(r) - PRIOR_RATING) * CENTS_PER_STAR + jitter.get(r.id)!,
+      quality: (adjustedRating(r) - PRIOR_RATING) * CENTS_PER_STAR + r.roundness * ROUNDNESS_WEIGHT + jitter.get(r.id)!,
       meatless: isMeatless(r),
       cuisine: c ? cuisineIndex.get(c)! : -1,
       dish: dishOf(r.title),
       protein,
+      main: indexIn(mainIndex, mainOf(r.id)),
+      sides: r.sides.map((sd) => {
+        const i = indexIn(sideIndex, sd.id)
+        sideRepeat[i] = sd.course === 'basic' ? BASIC_REPEAT : SIDE_REPEAT
+        return i
+      }),
     }
   }
 
   // Shuffle with the seed before preparing so jitter and tie order both depend on the week.
   const since = publishedSince(weekStart)
-  const pool = recipes.filter((r) => r.published >= since && !exclude.has(r.id) && !keptIds.has(r.id) && passesFilters(r, settings))
+  const pool = recipes.filter((r) => r.published >= since && !excludedMains.has(mainOf(r.id)) && !keptMains.has(mainOf(r.id)) && passesFilters(r, settings))
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1))
     ;[pool[i], pool[j]] = [pool[j]!, pool[i]!]
@@ -240,6 +263,7 @@ function setupWeek(input: PlanInput) {
   const cuisineCount = new Int32Array(Math.max(1, cuisineIndex.size))
   const proteinCount = new Int32Array(Math.max(1, nItems))
   const dishCount = new Int32Array(DISHES.length)
+  const sideCount = new Int32Array(Math.max(1, sideIndex.size))
 
   const slotRecipe = (plan: Int32Array, s: number): Prepared | null => {
     const fixed = keptPrepared.get(nights[s]!)
@@ -297,6 +321,11 @@ function setupWeek(input: PlanInput) {
       if (p.cuisine >= 0 && cuisineCount[p.cuisine]!++ > 0) variety += CUISINE_REPEAT
       if (p.protein >= 0 && proteinCount[p.protein]!++ > 0) variety += PROTEIN_REPEAT
       if (p.dish >= 0 && dishCount[p.dish]!++ > 0) variety += DISH_REPEAT
+      for (const sd of p.sides) {
+        // A second night is fine for rice; a third of anything is too many.
+        const prior = sideCount[sd]!++
+        if (prior > 0) variety += sideRepeat[sd]! * (prior === 1 ? 1 : 6)
+      }
     }
     for (let s = 0; s < plan.length; s++) {
       const p = slotRecipe(plan, s)
@@ -304,6 +333,7 @@ function setupWeek(input: PlanInput) {
       if (p.cuisine >= 0) cuisineCount[p.cuisine] = 0
       if (p.protein >= 0) proteinCount[p.protein] = 0
       if (p.dish >= 0) dishCount[p.dish] = 0
+      for (const sd of p.sides) sideCount[sd] = 0
     }
     // Empty slots during greedy construction could still be filled with meatless dinners.
     const short = Math.max(0, need - meatless - empty)
@@ -314,16 +344,18 @@ function setupWeek(input: PlanInput) {
     return sc
   }
 
-  return { settings, weekStart, people, owned, nights, rng, byId, items, isOwned, cands, keptPrepared, freeSlots, prepare, score, slotRecipe }
+  return { settings, weekStart, people, owned, nights, rng, byId, items, isOwned, cands, keptPrepared, freeSlots, prepare, score, slotRecipe, mainCount: mainIndex.size }
 }
 
 export function planWeek(input: PlanInput): WeekPlan {
   const { catalog, prices, storeId } = input
-  const { weekStart, people, owned, nights, rng, cands, freeSlots, score, slotRecipe } = setupWeek(input)
+  const { weekStart, people, owned, nights, rng, cands, freeSlots, score, slotRecipe, mainCount } = setupWeek(input)
 
   // ---------- Search ----------
 
-  const inPlan = new Uint8Array(cands.length)
+  // Indexed by main recipe, so one main never fills two nights with different sides.
+  const used = new Uint8Array(Math.max(1, mainCount))
+  const inPlan = { has: (c: number) => used[cands[c]!.main] === 1, set: (c: number, v: 0 | 1) => (used[cands[c]!.main] = v), clear: () => used.fill(0) }
 
   function localSearch(plan: Int32Array): number {
     let best = score(plan)
@@ -334,7 +366,7 @@ export function planWeek(input: PlanInput): WeekPlan {
         const cur = plan[s]!
         let bestC = cur
         for (let c = 0; c < cands.length; c++) {
-          if (inPlan[c]) continue
+          if (inPlan.has(c)) continue
           plan[s] = c
           const sc = score(plan)
           if (sc > best + 1e-6) {
@@ -344,8 +376,8 @@ export function planWeek(input: PlanInput): WeekPlan {
         }
         plan[s] = bestC
         if (bestC !== cur) {
-          if (cur >= 0) inPlan[cur] = 0
-          inPlan[bestC] = 1
+          if (cur >= 0) inPlan.set(cur, 0)
+          inPlan.set(bestC, 1)
           improved = true
         }
       }
@@ -356,12 +388,12 @@ export function planWeek(input: PlanInput): WeekPlan {
 
   function greedy(): Int32Array {
     const plan = new Int32Array(nights.length).fill(-1)
-    inPlan.fill(0)
+    inPlan.clear()
     for (const s of freeSlots) {
       let best = -Infinity
       let bestC = -1
       for (let c = 0; c < cands.length; c++) {
-        if (inPlan[c]) continue
+        if (inPlan.has(c)) continue
         plan[s] = c
         const sc = score(plan)
         if (sc > best) {
@@ -370,20 +402,21 @@ export function planWeek(input: PlanInput): WeekPlan {
         }
       }
       plan[s] = bestC
-      if (bestC >= 0) inPlan[bestC] = 1
+      if (bestC >= 0) inPlan.set(bestC, 1)
     }
     return plan
   }
 
   function randomStart(): Int32Array {
     const plan = new Int32Array(nights.length).fill(-1)
-    inPlan.fill(0)
+    inPlan.clear()
     for (const [n, s] of freeSlots.entries()) {
       if (n >= cands.length) break
       let c = Math.floor(rng() * cands.length)
-      while (inPlan[c]) c = (c + 1) % cands.length
+      for (let tries = 0; inPlan.has(c) && tries < cands.length; tries++) c = (c + 1) % cands.length
+      if (inPlan.has(c)) break
       plan[s] = c
-      inPlan[c] = 1
+      inPlan.set(c, 1)
     }
     return plan
   }
@@ -562,6 +595,7 @@ export function buildPlan(chosen: { day: Weekday; recipe: PlanRecipe }[], ctx: B
       image: recipe.image,
       cuisine: recipe.cuisine,
       totalMinutes: recipe.totalMinutes,
+      sides: recipe.sides,
       costPerServing: Math.round((recipeCost.get(recipe.id) ?? 0) / people) as Cents,
     }))
     .sort((a, b) => a.day - b.day)

@@ -23,6 +23,10 @@ const item = (id: string, over: Partial<CatalogItem> = {}): CatalogItem => ({
 // One serving uses `qty` of each listed item.
 const recipe = (id: string, uses: Record<ItemId, number>, over: Partial<Recipe> = {}): Recipe => ({
   id,
+  course: 'main',
+  serveWith: [],
+  sides: [],
+  roundness: 1,
   url: `https://cooking.nytimes.com/recipes/${id}`,
   title: `Recipe ${id}`,
   image: '',

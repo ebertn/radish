@@ -2262,3 +2262,27 @@ html[data-theme='dark'] .ing-grid {
     overflow: visible;
   }
 }
+
+/* A dinner made of a main and its sides */
+.dinner-sides {
+  font-size: 13px;
+  color: var(--muted, #6b6b6b);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recipe-sides {
+  margin: 4px 0 0;
+  font-size: 16px;
+  color: var(--muted, #6b6b6b);
+}
+.ing-table .ing-part th {
+  text-align: left;
+  padding: 14px 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted, #6b6b6b);
+}

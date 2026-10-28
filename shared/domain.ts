@@ -67,7 +67,7 @@ export const ingredientPhoto = (item: Pick<CatalogItem, 'id' | 'aisle'>) => (ite
 // ---------- Recipes ----------
 
 // The slice of a recipe the planner reads. Browsers that plan locally download only this.
-export const PLAN_RECIPE_FIELDS = ['id', 'title', 'image', 'rating', 'ratingCount', 'published', 'totalMinutes', 'cuisine', 'diet', 'allergens', 'avoid', 'equipment', 'styles', 'kidFriendly'] as const
+export const PLAN_RECIPE_FIELDS = ['id', 'title', 'image', 'rating', 'ratingCount', 'published', 'totalMinutes', 'cuisine', 'diet', 'allergens', 'avoid', 'equipment', 'styles', 'kidFriendly', 'roundness', 'sides'] as const
 export type PlanRecipe = Pick<Recipe, (typeof PLAN_RECIPE_FIELDS)[number]> & { ingredients: Pick<RecipeIngredient, 'name' | 'itemId' | 'qtyPerServing'>[] }
 
 // Per serving, as NYT publishes it: calories in kcal, the rest in grams.
@@ -91,6 +91,7 @@ export interface RecipeIngredient {
   unit: string // "cup", "tbsp", "oz", "clove", "" for bare counts
   itemId: ItemId | null // null = unmatched; costed at 0, still shown
   qtyPerServing: number // in the catalog item's base unit, for costing; 0 when unquantified
+  part?: string // in a dinner made of two recipes, which one this line belongs to: "Rice"
 }
 
 export interface Step {
@@ -129,7 +130,24 @@ export interface Recipe {
   cleanup: Level
   kidFriendly: boolean
   macros: Macros | null // NYT's per-serving nutrition; null when NYT doesn't publish it
+  course: Course
+  serveWith: string[] // NYT's pairing advice, lowercased: "rice or a simple green salad"
+  sides: SideRef[] // what a dinner adds to its main; [] for a recipe on its own
+  roundness: number // 0..1, how much of a protein, vegetable and starch the plate holds (shared/plate.ts)
 }
+
+/** A side folded into a dinner: an NYT side recipe or one of Radish's basics. */
+export interface SideRef {
+  id: RecipeId
+  title: string // "Steamed jasmine rice"
+  short: string // "Rice"
+  course: Course
+  url: string // NYT page; '' for basics
+  totalMinutes: number
+}
+
+/** How NYT files a recipe. 'basic' is one of Radish's own simple sides (steamed rice, a green salad). */
+export type Course = 'main' | 'side' | 'basic'
 
 // ---------- Stores and prices ----------
 
@@ -185,6 +203,7 @@ export interface PlannedDinner {
   image: string
   cuisine: string
   totalMinutes: number
+  sides: SideRef[]
   costPerServing: Cents // value of the ingredients one serving uses, at package prices (not whole jars)
 }
 

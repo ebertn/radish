@@ -107,6 +107,7 @@ function DinnerRow({ weekStart, dinner: d }: { weekStart: IsoDate; dinner: Plann
         <div className="dinner-body">
           <div className="dinner-day">{DAY_NAMES[d.day]}</div>
           <div className="dinner-title">{d.title}</div>
+          {d.sides?.length > 0 && <div className="dinner-sides">with {d.sides.map((x) => x.title.toLowerCase()).join(' & ')}</div>}
           <div className="dinner-meta">
             <span className="dinner-price">{money(d.costPerServing)}</span>
             <span className="dinner-time">

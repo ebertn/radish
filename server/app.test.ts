@@ -26,6 +26,10 @@ const pasta: CatalogItem = {
 
 const recipe = (id: string): Recipe => ({
   id,
+  course: 'main',
+  serveWith: [],
+  sides: [],
+  roundness: 1,
   url: '',
   title: `Pasta ${id}`,
   image: '',

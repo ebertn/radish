@@ -8,7 +8,7 @@ export default defineConfig({
     host: true,
     port: 5173,
     allowedHosts: true,
-    proxy: { '/api': 'http://localhost:8787' },
+    proxy: { '/api': `http://localhost:${process.env.API_PORT ?? 8787}` },
   },
   build: { outDir: '../dist', emptyOutDir: true },
   // The browser-planning dev server runs beside the default one, so it keeps its own dependency cache.

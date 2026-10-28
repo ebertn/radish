@@ -1,0 +1,225 @@
+// Turns mains into dinners. A main that's a dinner on its own plans as is; one that isn't (a salmon fillet,
+// a bowl of pasta) is paired with the sides that best round out the plate and suit its flavors. A pairing
+// is one recipe to the rest of the app: merged ingredients, one timeline, one id ("<main>+<side>[+<side>]").
+import type { CatalogItem, DietLevel, ItemId, Level, Phase, Recipe, RecipeIngredient, SideRef } from '../shared/domain.ts'
+import { balance, coverage, isRounded, PARTS, type Plate, plateOf } from '../shared/plate.ts'
+import { BASICS } from './basics.ts'
+
+export type Family = 'eastAsian' | 'southeastAsian' | 'southAsian' | 'middleEastern' | 'mediterranean' | 'italian' | 'latin' | 'american'
+type Flavor = Record<Family, number>
+const FAMILIES: Family[] = ['eastAsian', 'southeastAsian', 'southAsian', 'middleEastern', 'mediterranean', 'italian', 'latin', 'american']
+
+// A cuisine names its family outright; otherwise its signature ingredients vote.
+const CUISINE: [Family, RegExp][] = [
+  ['eastAsian', /chinese|japanese|korean|taiwanese|tibetan|^asian/i],
+  ['southeastAsian', /thai|vietnamese|filipino|indonesian|malaysian|southeast asian/i],
+  ['southAsian', /indian|pakistani|south asian|sri lankan|bangladeshi|afghan/i],
+  ['middleEastern', /middle eastern|lebanese|israeli|iranian|turkish|moroccan|north african|algerian|armenian|jewish|somali|ethiopian|east african/i],
+  ['mediterranean', /mediterranean|greek|spanish|portuguese|french/i],
+  ['italian', /italian/i],
+  ['latin', /mexican|latin|caribbean|cuban|tex mex|southwestern|brazilian|peruvian|puerto rican|jamaican|salvadoran|central american|south american|argentin|venezuelan|chilean|ecuadorian|haitian|trinidadian/i],
+  ['american', /american|southern|cajun|creole|soul food|new england|british|irish|german|eastern european|nordic|polish|hungarian|scottish/i],
+]
+const SIGNATURE: Record<Family, ItemId[]> = {
+  eastAsian: ['soy-sauce', 'sesame-oil', 'miso', 'gochujang', 'gochugaru', 'mirin', 'rice-vinegar', 'oyster-sauce', 'hoisin-sauce', 'shaoxing-wine', 'five-spice', 'sichuan-peppercorns', 'kimchi', 'bok-choy', 'napa-cabbage', 'shiitake-mushrooms', 'sake', 'chili-crisp', 'udon-noodles', 'soba-noodles', 'ramen-noodles', 'sushi-rice'],
+  southeastAsian: ['fish-sauce', 'lemongrass', 'makrut-lime-leaves', 'coconut-milk', 'red-curry-paste', 'green-curry-paste', 'thai-chile', 'rice-noodles', 'rice-vermicelli', 'rice-paper', 'tamarind-paste'],
+  southAsian: ['garam-masala', 'turmeric', 'curry-powder', 'cumin-seeds', 'mustard-seeds', 'fenugreek-seeds', 'curry-leaves', 'ghee', 'ground-cardamom', 'paneer', 'basmati-rice', 'naan', 'red-lentils'],
+  middleEastern: ['tahini', 'zaatar', 'sumac', 'harissa', 'pomegranate-molasses', 'ras-el-hanout', 'pita', 'bulgur', 'pearl-couscous', 'couscous', 'dates', 'pistachios', 'hummus'],
+  mediterranean: ['feta', 'kalamata-olives', 'green-olives', 'dried-oregano', 'smoked-paprika', 'chorizo', 'saffron', 'artichoke-hearts', 'roasted-red-peppers', 'halloumi', 'sherry-vinegar'],
+  italian: ['parmesan', 'grated-parmesan', 'pecorino', 'basil', 'balsamic-vinegar', 'fresh-mozzarella', 'mozzarella', 'ricotta', 'capers', 'prosciutto', 'pancetta', 'italian-sausage', 'marinara', 'passata', 'arborio-rice', 'polenta', 'spaghetti', 'rigatoni', 'penne', 'pappardelle', 'gnocchi', 'italian-seasoning', 'pine-nuts'],
+  latin: ['corn-tortillas', 'flour-tortillas', 'large-flour-tortillas', 'taco-shells', 'chipotles-in-adobo', 'cotija', 'queso-fresco', 'poblano', 'jalapeno', 'serrano-chile', 'black-beans', 'pinto-beans', 'refried-beans', 'tomatillo', 'mexican-chorizo', 'chili-powder', 'salsa', 'green-chiles', 'mexican-cheese-blend', 'monterey-jack'],
+  american: ['bbq-sauce', 'cheddar', 'ketchup', 'hamburger-buns', 'brioche-buns', 'cajun-seasoning', 'buttermilk', 'bacon', 'yellow-mustard', 'sandwich-bread', 'russet-potato', 'elbow-macaroni', 'egg-noodles'],
+}
+const FAMILY_OF = new Map<ItemId, Family>(FAMILIES.flatMap((f) => SIGNATURE[f].map((id) => [id, f] as const)))
+
+function flavorOf(r: Recipe): Flavor {
+  const v = Object.fromEntries(FAMILIES.map((f) => [f, 0])) as Flavor
+  for (const [f, re] of CUISINE) if (r.cuisine && re.test(r.cuisine)) v[f] += 3
+  for (const ing of r.ingredients) {
+    const f = ing.itemId ? FAMILY_OF.get(ing.itemId) : undefined
+    if (f) v[f] += 1
+  }
+  return v
+}
+
+const norm = (v: Flavor) => Math.sqrt(FAMILIES.reduce((a, f) => a + v[f] ** 2, 0))
+/** 0..1 how alike two flavor profiles are; 0.5 when either is too plain to say. */
+function cohesion(a: Flavor, b: Flavor): number {
+  const na = norm(a)
+  const nb = norm(b)
+  if (na < 1.5 || nb < 0.5) return 0.5
+  return FAMILIES.reduce((s, f) => s + a[f] * b[f], 0) / (na * nb)
+}
+
+// Words NYT uses for what to serve alongside, found in "serve with" advice and in "for serving" lines.
+const VOCAB = ['rice', 'potatoes', 'potato', 'salad', 'greens', 'bread', 'baguette', 'tortillas', 'noodles', 'polenta', 'couscous', 'pita', 'naan', 'flatbread', 'slaw', 'cabbage', 'broccoli', 'green beans', 'spinach', 'cucumber', 'egg', 'tofu', 'chickpeas', 'beans', 'vegetables', 'arugula', 'bok choy', 'roti']
+const wordsIn = (text: string) => VOCAB.filter((w) => new RegExp(`\\b${w}\\b`).test(text))
+
+interface Side {
+  recipe: Recipe
+  short: string
+  flavor: Flavor
+  answers: string[]
+  plate: Plate
+}
+
+const DIET_RANK: DietLevel[] = ['meat', 'fish', 'vegetarian', 'vegan']
+const LEVEL_RANK: Level[] = ['Easy', 'Moderate', 'Involved']
+// The looser diet of two: a vegan main with shrimp is a fish dinner.
+const looser = (a: DietLevel, b: DietLevel) => DIET_RANK[Math.min(DIET_RANK.indexOf(a), DIET_RANK.indexOf(b))]!
+const harder = (a: Level, b: Level): Level => LEVEL_RANK[Math.max(LEVEL_RANK.indexOf(a), LEVEL_RANK.indexOf(b))]!
+const addPlates = (a: Plate, b: Plate): Plate => ({ protein: a.protein + b.protein, veg: a.veg + b.veg, starch: a.starch + b.starch })
+
+/** "Sesame Broccoli With Chile Oil" -> "Sesame Broccoli": the label on a side's steps. */
+const shortTitle = (t: string) => t.split(/\s+(?:with|and|in|on)\s+/i)[0]!.replace(/\(.*?\)/g, '').trim()
+
+const sumMacros = (rs: Recipe[]) =>
+  rs.every((r) => r.macros)
+    ? rs.reduce((a, r) => ({ calories: a.calories + r.macros!.calories, protein: a.protein + r.macros!.protein, carbs: a.carbs + r.macros!.carbs, fat: a.fat + r.macros!.fat }), { calories: 0, protein: 0, carbs: 0, fat: 0 })
+    : null
+
+// One recipe from a main and its sides. Whatever takes longest starts first, so everything lands together.
+export function combine(main: Recipe, sides: Side[], roundness: number): Recipe {
+  const parts = [{ recipe: main, short: shortTitle(main.title) }, ...sides.map((s) => ({ recipe: s.recipe, short: s.short }))]
+  const lead = Math.max(...parts.map((p) => p.recipe.totalMinutes))
+  const byStart = [...parts].sort((a, b) => b.recipe.totalMinutes - a.recipe.totalMinutes)
+  const plan: Phase = {
+    title: 'Game plan',
+    minutes: 0,
+    steps: byStart.map((p, n) => {
+      const at = lead - p.recipe.totalMinutes
+      return n === 0
+        ? { verb: 'Start', text: `the ${p.short.toLowerCase()} first. It takes the longest, about ${p.recipe.totalMinutes} minutes.`, timer: null }
+        : at <= 2
+          ? { verb: 'Start', text: `the ${p.short.toLowerCase()} right alongside it.`, timer: null }
+          : { verb: 'Start', text: `the ${p.short.toLowerCase()} about ${at} minutes in, so it's ready at the same time.`, timer: null }
+    }),
+  }
+  // Each recipe keeps its own phase order; across recipes, phases sort by when they need to start.
+  const timeline = (r: Recipe, prefix: string | null) => {
+    let t = lead - r.totalMinutes
+    return r.phases.map((ph) => {
+      const at = t
+      t += ph.minutes
+      return { at, phase: prefix === null ? ph : { ...ph, title: ph.title === prefix ? prefix : `${prefix} · ${ph.title}` } }
+    })
+  }
+  const phases = [...timeline(main, null), ...sides.flatMap((s) => timeline(s.recipe, s.short))].sort((a, b) => a.at - b.at).map((x) => x.phase)
+  const all = parts.map((p) => p.recipe)
+  const union = <T>(f: (r: Recipe) => T[]) => [...new Set(all.flatMap(f))]
+  return {
+    ...main,
+    id: [main.id, ...sides.map((s) => s.recipe.id)].join('+'),
+    totalMinutes: lead + (sides.length > 0 && all.filter((r) => r.totalMinutes > 10).length > 1 ? 5 : 0),
+    prepMinutes: null,
+    cookMinutes: null,
+    ingredients: parts.flatMap((p) => p.recipe.ingredients.map((i) => ({ ...i, part: p.short }))),
+    phases: [plan, ...phases],
+    equipment: union((r) => r.equipment),
+    diet: all.map((r) => r.diet).reduce(looser),
+    allergens: union((r) => r.allergens),
+    avoid: union((r) => r.avoid),
+    styles: main.styles.filter((st) => sides.every((s) => s.recipe.styles.includes(st))),
+    difficulty: all.map((r) => r.difficulty).reduce(harder),
+    cleanup: all.map((r) => r.cleanup).reduce(harder),
+    kidFriendly: all.every((r) => r.kidFriendly),
+    macros: sumMacros(all),
+    sides: sides.map((s): SideRef => ({ id: s.recipe.id, title: s.recipe.title, short: s.short, course: s.recipe.course, url: s.recipe.url, totalMinutes: s.recipe.totalMinutes })),
+    roundness,
+  }
+}
+
+export interface Pairing {
+  sides: Side[]
+  score: number
+  roundness: number
+  why: string[] // for the report: "adds veg", "NYT suggests it", "same flavors"
+}
+
+const PAIRINGS_PER_MAIN = 3
+const EASY_STARCH = (s: Side) => s.recipe.course === 'basic' && coverage(s.plate).starch >= 0.7 && coverage(s.plate).veg < 0.3
+
+/** The sides that could round out `main`, best first. Empty when it's a dinner already with some vegetables. */
+export function pairingsFor(main: Recipe, sides: Side[], catalog: Map<ItemId, CatalogItem>): Pairing[] {
+  const plate = plateOf(main.ingredients, catalog, main.macros)
+  const rounded = isRounded(plate)
+  const before = balance(plate)
+  const cov = coverage(plate)
+  // A complete dinner still gets a vegetable side offered when it has almost none.
+  if (rounded && cov.veg >= 0.5) return []
+  const flavor = flavorOf(main)
+  const unquantified = main.ingredients.filter((i) => i.amount === null && i.itemId).map((i) => catalog.get(i.itemId!)!.name.toLowerCase())
+  const wants = new Set(wordsIn([...main.serveWith, ...unquantified].join(' | ')))
+  const mainItems = new Set(main.ingredients.map((i) => i.itemId).filter((id): id is ItemId => !!id && !catalog.get(id)!.staple))
+
+  // One side, or for a bare protein (a salmon fillet) a vegetable side plus an easy starch: rice, bread, tortillas.
+  const sets: Side[][] = sides.map((s) => [s])
+  if (cov.protein >= 0.7 && cov.veg < 0.7 && cov.starch < 0.7) {
+    const veg = sides.filter((s) => coverage(s.plate).veg >= 0.7 && coverage(s.plate).starch < 0.5)
+    for (const st of sides.filter(EASY_STARCH)) for (const v of veg) sets.push([v, st])
+  }
+
+  const out: Pairing[] = []
+  for (const set of sets) {
+    const merged = set.reduce((p, s) => addPlates(p, s.plate), plate)
+    if (!isRounded(merged)) continue
+    const gain = balance(merged) - before
+    if (gain < (rounded ? 0.15 : 0.05)) continue
+    // A protein on a plate that has one already ("salmon with shrimp") isn't a pairing, nor is more of the
+    // main's own protein ("broccoli rice with eggs" with fried eggs).
+    if (cov.protein >= 0.7 && set.some((s) => coverage(s.plate).protein >= 0.5)) continue
+    if (set.some((s) => s.recipe.ingredients.some((i) => i.itemId && mainItems.has(i.itemId) && plateOf([{ itemId: i.itemId, qtyPerServing: 100 }], catalog).protein > 0))) continue
+    const why: string[] = PARTS.filter((p) => cov[p] < 0.7 && coverage(merged)[p] >= 0.7).map((p) => `adds ${p}`)
+    const fits = set.map((s) => cohesion(flavor, s.flavor))
+    const fit = Math.min(...fits)
+    const suggested = set.filter((s) => s.answers.some((a) => wants.has(a))).length
+    if (suggested) why.push('NYT suggests it')
+    const shared = set.flatMap((s) => s.recipe.ingredients).filter((i) => i.itemId && mainItems.has(i.itemId)).length
+    const ovens = [main, ...set.map((s) => s.recipe)].filter((r) => r.equipment.includes('oven')).length
+    const effort = set.reduce((e, s) => e + s.recipe.ingredients.length * 1.2 + Math.max(0, s.recipe.totalMinutes - main.totalMinutes) * 0.6, 0) + (set.length - 1) * 6
+    const keepsDiet = set.every((s) => DIET_RANK.indexOf(s.recipe.diet) >= DIET_RANK.indexOf(main.diet))
+    const score = 60 * gain + 40 * fit + 30 * Math.min(1, suggested) + 8 * Math.max(0, suggested - 1) + 4 * shared - 6 * Math.max(0, ovens - 1) - effort - (keepsDiet ? 0 : 12)
+    if (fit >= 0.7) why.push('same flavors')
+    else if (fit < 0.25) why.push('flavor clash')
+    out.push({ sides: set, score, roundness: balance(merged), why })
+  }
+  out.sort((a, b) => b.score - a.score)
+  // Different kinds of side (rice, a salad, a vegetable), not three rices.
+  const picked: Pairing[] = []
+  const kind = (p: Pairing) => p.sides.map((s) => s.short).join('+')
+  for (const p of out) {
+    if (picked.length >= (rounded ? 1 : PAIRINGS_PER_MAIN)) break
+    if (p.why.includes('flavor clash') || picked.some((q) => kind(q) === kind(p) || q.sides[0]!.recipe.id === p.sides[0]!.recipe.id)) continue
+    picked.push(p)
+  }
+  return picked
+}
+
+export function sidesFrom(recipes: Recipe[], catalog: Map<ItemId, CatalogItem>, since: string): Side[] {
+  // A side that's a dinner by itself (a lentil and orzo salad) would make two mains on one plate.
+  const nyt = recipes
+    .filter((r) => r.course === 'side' && r.published >= since && r.totalMinutes <= 60 && r.equipment.every((e) => e === 'oven'))
+    .map((r) => ({ recipe: r, short: shortTitle(r.title), flavor: flavorOf(r), answers: wordsIn(r.title.toLowerCase()), plate: plateOf(r.ingredients, catalog, r.macros) }))
+    .filter((s) => !isRounded(s.plate))
+  const basics = BASICS.map((b) => {
+    const flavor = Object.fromEntries(FAMILIES.map((f) => [f, (b.families[f] ?? 0) * 3])) as Flavor
+    return { recipe: b.recipe, short: b.short, flavor, answers: b.answers, plate: plateOf(b.recipe.ingredients, catalog, null) }
+  })
+  return [...basics, ...nyt]
+}
+
+/**
+ * The dinners the planner chooses from: every main that's a dinner by itself, and the best pairings for
+ * every main. Side recipes and basics are never planned alone, but they stay addressable by id.
+ */
+export function composeMeals(recipes: Recipe[], catalog: Map<ItemId, CatalogItem>, since: string): { meals: Recipe[]; sides: Recipe[] } {
+  const sides = sidesFrom(recipes, catalog, since)
+  const meals: Recipe[] = []
+  for (const main of recipes) {
+    if (main.course !== 'main') continue
+    const plate = plateOf(main.ingredients, catalog, main.macros)
+    if (isRounded(plate)) meals.push({ ...main, roundness: balance(plate) })
+    for (const p of pairingsFor(main, sides, catalog)) meals.push(combine(main, p.sides, p.roundness))
+  }
+  return { meals, sides: sides.map((s) => s.recipe) }
+}
