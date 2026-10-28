@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { ingredientPhoto, type IsoDate, type Recipe as RecipeT, type Step, type Weekday } from '../../../shared/domain'
 import { formatAmount, scaleAmount } from '../../../shared/quantity'
@@ -81,9 +82,7 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
 
   return (
     <>
-      <div className="hero">
-        <img src={recipe.image} alt="" draggable={false} />
-      </div>
+      <Hero main={recipe.image} sides={sides.slice(0, 2).map((x) => x.image)} />
       <article className="recipe-sheet">
         <div className="recipe-title-row">
           <div>
@@ -310,6 +309,38 @@ function CookedBar({ recipe }: { recipe: RecipeT }) {
       >
         <CheckCircle size={22} /> {done ? 'Cooked' : 'I cooked it'}
       </button>
+    </div>
+  )
+}
+
+// The main fills the left of the photo; each side gets a wedge on the right, its photo centered in that wedge.
+// Shapes are in percent of the hero box; the white lines trace the same edges.
+const WEDGES: Record<number, { clip: string; box: React.CSSProperties }[]> = {
+  1: [{ clip: 'polygon(100% 0, 100% 100%, 30% 100%)', box: { left: '30%', width: '70%', top: 0, height: '100%' } }],
+  2: [
+    { clip: 'polygon(100% 0, 100% 100%, 65% 50%)', box: { left: '62%', width: '38%', top: 0, height: '100%' } },
+    { clip: 'polygon(65% 50%, 100% 100%, 30% 100%)', box: { left: '30%', width: '70%', top: '45%', height: '55%' } },
+  ],
+}
+const CUTS: Record<number, string[]> = { 1: ['M100 0 L30 100'], 2: ['M100 0 L30 100', 'M65 50 L100 100'] }
+
+function Hero({ main, sides }: { main: string; sides: string[] }) {
+  const wedges = WEDGES[sides.length] ?? []
+  return (
+    <div className="hero">
+      <img src={main} alt="" draggable={false} style={sides.length ? { clipPath: 'polygon(0 0, 100% 0, 30% 100%, 0 100%)' } : undefined} />
+      {sides.map((src, n) => (
+        <div key={n} className="hero-side" style={{ clipPath: wedges[n]!.clip }}>
+          <img src={src} alt="" draggable={false} style={wedges[n]!.box} />
+        </div>
+      ))}
+      {sides.length > 0 && (
+        <svg className="hero-cuts" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          {CUTS[sides.length]!.map((d) => (
+            <path key={d} d={d} />
+          ))}
+        </svg>
+      )}
     </div>
   )
 }
