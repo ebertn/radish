@@ -2344,3 +2344,43 @@ html[data-theme='dark'] .ing-grid {
   stroke-width: 4px;
   vector-effect: non-scaling-stroke;
 }
+.leave-out-label {
+  margin: 14px 0 2px;
+}
+.aisle-group {
+  border-bottom: 1px solid var(--hair);
+}
+.aisle-group:last-child {
+  border-bottom: 0;
+}
+.aisle-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  text-align: left;
+  font-size: 17px;
+  font-weight: 600;
+}
+.aisle-name {
+  flex: 1;
+}
+.aisle-count {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--soft);
+}
+.aisle-toggle svg {
+  color: var(--gray-icon);
+  transition: transform 0.2s;
+}
+.aisle-group.open .aisle-toggle svg {
+  transform: rotate(90deg);
+}
+.aisle-group .leave-out-list {
+  margin: 0 0 8px 12px;
+}
+.leave-out-list > button.on {
+  font-weight: 600;
+}

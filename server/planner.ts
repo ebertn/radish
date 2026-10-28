@@ -152,7 +152,13 @@ export const isMeatless = (r: PlanRecipe) => r.diet === 'vegetarian' || r.diet =
 export const MAX_RECIPE_AGE_YEARS = 5
 export const publishedSince = (weekStart: string) => `${Number(weekStart.slice(0, 4)) - MAX_RECIPE_AGE_YEARS}${weekStart.slice(4)}`
 
-export function passesFilters(r: PlanRecipe, s: Settings): boolean {
+/** Catalog items the user left out by name ("Lemons" from the full ingredient list), so they match however a recipe words them. */
+export const avoidedItems = (s: Settings, catalog: Map<ItemId, CatalogItem>): Set<ItemId> => {
+  const names = new Set(s.customAvoid.map((t) => t.trim().toLowerCase()))
+  return new Set([...catalog.values()].filter((c) => names.has(c.name.toLowerCase())).map((c) => c.id))
+}
+
+export function passesFilters(r: PlanRecipe, s: Settings, avoided: Set<ItemId> = new Set()): boolean {
   if (s.maxMinutes !== 'any' && r.totalMinutes > s.maxMinutes) return false
   if (!r.equipment.every((e) => s.equipment.includes(e))) return false
   if (!DIET_OK[s.diet].includes(r.diet)) return false
@@ -161,7 +167,7 @@ export function passesFilters(r: PlanRecipe, s: Settings): boolean {
   if (!s.styles.every((st) => r.styles.includes(st))) return false
   if (s.kidFriendly && !r.kidFriendly) return false
   const custom = s.customAvoid.map((t) => t.trim().toLowerCase()).filter(Boolean)
-  if (custom.length && r.ingredients.some((ing) => custom.some((t) => ing.name.toLowerCase().includes(t)))) return false
+  if (custom.length && r.ingredients.some((ing) => (ing.itemId && avoided.has(ing.itemId)) || custom.some((t) => ing.name.toLowerCase().includes(t)))) return false
   return true
 }
 
@@ -306,9 +312,10 @@ function setupWeek(input: PlanInput) {
 
   // Shuffle with the seed before preparing so jitter and tie order both depend on the week.
   const since = publishedSince(weekStart)
+  const avoided = avoidedItems(settings, catalog)
   // Excluding a side id ("don't recommend crispy fried eggs") drops every pairing that uses it.
   const pool = recipes.filter(
-    (r) => r.published >= since && !excludedMains.has(mainOf(r.id)) && !keptMains.has(mainOf(r.id)) && !r.sides.some((sd) => exclude.has(sd.id)) && passesFilters(r, settings),
+    (r) => r.published >= since && !excludedMains.has(mainOf(r.id)) && !keptMains.has(mainOf(r.id)) && !r.sides.some((sd) => exclude.has(sd.id)) && passesFilters(r, settings, avoided),
   )
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1))

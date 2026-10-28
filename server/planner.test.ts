@@ -217,6 +217,14 @@ describe('planWeek', () => {
     expect(ids(plan)).toEqual(['ok', 'ok-oven'])
   })
 
+  it('leaves out an ingredient picked from the full list, however the recipe words it', () => {
+    const items = [item('lemon', { name: 'Lemons' }), item('rice')]
+    // The recipe's line reads "lemon"; the user picked "Lemons" from the catalog list.
+    const rs = [recipe('lemony', { lemon: 50 }, { rating: 5, ratingCount: 2000 }), recipe('plain', { rice: 50 })]
+    const plan = run(items, rs, { settings: settings({ nights: [0], customAvoid: ['Lemons'] }) })
+    expect(ids(plan)).toEqual(['plain'])
+  })
+
   it('honors the meatless-night count even when meat dinners rate higher', () => {
     const it1 = item('x')
     const meat = (id: string) => recipe(id, { x: 10 }, { rating: 5, diet: 'meat' })

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import type { IsoDate, SideRef, SwapOption, Weekday } from '../../../shared/domain'
+import type { Aisle, IsoDate, SideRef, SwapOption, Weekday } from '../../../shared/domain'
 import { Stepper } from '../components/Controls'
-import { CheckIcon, LinkOutIcon, SearchIcon, SwapIcon, TimerIcon } from '../components/Icons'
+import { CheckIcon, ChevronRight, LinkOutIcon, SearchIcon, SwapIcon, TimerIcon } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { toast } from '../components/Toast'
 import { dontRecommend, planWeek, swapOptions, toggleFavorite, useRecipe } from '../data'
@@ -301,28 +301,36 @@ function StorePickerSheet() {
   )
 }
 
-const SUGGESTIONS = ['Anchovies', 'Bell peppers', 'Blue cheese', 'Capers', 'Celery', 'Chickpeas', 'Dill', 'Ginger', 'Lamb', 'Lentils', 'Mayonnaise', 'Onions', 'Raisins', 'Sweet potatoes', 'Tomatoes', 'Walnuts']
+const AISLES: Aisle[] = ['Produce', 'Meat & seafood', 'Dairy & eggs', 'Bakery', 'Frozen', 'Pantry', 'Oils, sauces & staples', 'Spices']
 
 function LeaveOutSheet() {
   const custom = useApp((s) => s.settings.customAvoid)
   const catalog = useApp((s) => s.catalog)
   const [q, setQ] = useState('')
-  const pool = [...new Set([...SUGGESTIONS, ...(catalog ?? []).map((c) => c.name)])]
-  const query = q.trim().toLowerCase()
-  const matches = pool.filter((n) => !custom.includes(n) && (!query || n.toLowerCase().includes(query))).slice(0, 8)
-  const add = (name: string) => {
+  const [open, setOpen] = useState<Aisle | null>(null)
+  const isOut = (name: string) => custom.some((c) => c.toLowerCase() === name.toLowerCase())
+  const toggle = (name: string) => {
     const v = name.trim()
-    if (!v || custom.some((c) => c.toLowerCase() === v.toLowerCase())) return
-    updateSettings({ customAvoid: [...custom, v] })
-    setQ('')
+    if (!v) return
+    updateSettings({ customAvoid: isOut(v) ? custom.filter((c) => c.toLowerCase() !== v.toLowerCase()) : [...custom, v] })
   }
+  const items = [...(catalog ?? [])].sort((a, b) => a.name.localeCompare(b.name))
+  const query = q.trim().toLowerCase()
+  const matches = query ? items.filter((c) => c.name.toLowerCase().includes(query)) : []
+  const row = (name: string) => (
+    <button key={name} type="button" className={isOut(name) ? 'on' : ''} aria-pressed={isOut(name)} onClick={() => toggle(name)}>
+      {name}
+      {isOut(name) && <CheckIcon size={20} />}
+    </button>
+  )
   return (
     <Sheet id="leave-out" title="Leave out something else" className="tall">
       <form
         className="search-field in-sheet"
         onSubmit={(e) => {
           e.preventDefault()
-          add(q)
+          if (!isOut(q)) toggle(q)
+          setQ('')
         }}
       >
         <SearchIcon size={18} />
@@ -331,24 +339,44 @@ function LeaveOutSheet() {
       {custom.length > 0 && (
         <div className="chips sheet-chips">
           {custom.map((c) => (
-            <button key={c} type="button" className="chip selected" onClick={() => updateSettings({ customAvoid: custom.filter((x) => x !== c) })}>
+            <button key={c} type="button" className="chip selected" onClick={() => toggle(c)}>
               {c} ✕
             </button>
           ))}
         </div>
       )}
-      <div className="menu-list">
-        {query && !matches.some((m) => m.toLowerCase() === query) && (
-          <button type="button" onClick={() => add(q)}>
-            Leave out “{q.trim()}”
-          </button>
-        )}
-        {matches.map((m) => (
-          <button key={m} type="button" onClick={() => add(m)}>
-            {m}
-          </button>
-        ))}
-      </div>
+      {query ? (
+        <div className="menu-list leave-out-list">
+          {!matches.some((m) => m.name.toLowerCase() === query) && !isOut(q) && (
+            <button type="button" onClick={() => (toggle(q), setQ(''))}>
+              Leave out “{q.trim()}”
+            </button>
+          )}
+          {matches.map((m) => row(m.name))}
+        </div>
+      ) : (
+        <>
+          <div className="label leave-out-label">All ingredients</div>
+          <div className="aisle-groups">
+            {AISLES.map((aisle) => {
+              const inAisle = items.filter((c) => c.aisle === aisle)
+              if (!inAisle.length) return null
+              const out = inAisle.filter((c) => isOut(c.name)).length
+              const expanded = open === aisle
+              return (
+                <div key={aisle} className={`aisle-group${expanded ? ' open' : ''}`}>
+                  <button type="button" className="aisle-toggle" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : aisle)}>
+                    <span className="aisle-name">{aisle}</span>
+                    <span className="aisle-count">{out ? `${out} left out` : inAisle.length}</span>
+                    <ChevronRight size={16} />
+                  </button>
+                  {expanded && <div className="menu-list leave-out-list">{inAisle.map((c) => row(c.name))}</div>}
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
     </Sheet>
   )
 }
