@@ -106,6 +106,12 @@ export function parsePlanRequest(v: unknown): PlanRequest {
     })
   }
   if (v.exclude !== undefined) req.exclude = arr(v.exclude, 'exclude').map((x) => str(x, 'exclude'))
+  if (v.recent !== undefined) {
+    req.recent = arr(v.recent, 'recent').map((k) => {
+      if (!isObj(k)) return fail('recent entries must be objects')
+      return { recipeId: str(k.recipeId, 'recent.recipeId'), weeksAway: int(k.weeksAway, 'recent.weeksAway', 1, 52) }
+    })
+  }
   return req
 }
 

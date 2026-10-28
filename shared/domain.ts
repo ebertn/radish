@@ -245,6 +245,7 @@ export interface PlanRequest {
   owned: ItemId[] // staples ticked off in Kitchen
   keep?: { day: Weekday; recipeId: RecipeId }[] // dinners to hold fixed (swap keeps the rest)
   exclude?: RecipeId[] // never pick these (swap excludes the one being replaced)
+  recent?: { recipeId: RecipeId; weeksAway: number }[] // dinners planned in the weeks around this one, to avoid echoing
 }
 
 // Asks for alternatives to one night's dinner; keep and exclude are filled the way a swap fills them.

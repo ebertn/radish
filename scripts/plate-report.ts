@@ -3,7 +3,7 @@
 import type { Recipe } from '../shared/domain.ts'
 import { isRounded, partsOf, plateOf } from '../shared/plate.ts'
 import { catalogById } from '../server/catalog.ts'
-import { pairingsFor, sidesFrom } from '../server/meals.ts'
+import { crowding, pairingsFor, sidesFrom } from '../server/meals.ts'
 import { loadRecipes } from '../server/recipes/index.ts'
 
 const recent = loadRecipes().filter((r) => r.published >= '2021-10-01')
@@ -16,12 +16,13 @@ const filter = process.argv[2]
 if (filter === '--pairs') {
   const sides = sidesFrom(loadRecipes(), catalogById, '2021-10-01')
   const mains = recent.filter((r) => r.course === 'main')
+  const overused = crowding(mains, sides, catalogById)
   const re = process.argv[3] ? new RegExp(process.argv[3], 'i') : null
   let dropped = 0
   const used = new Map<string, number>()
   for (const main of mains) {
     const rounded = isRounded(plateOf(main.ingredients, catalogById, main.macros))
-    const pairs = pairingsFor(main, sides, catalogById)
+    const pairs = pairingsFor(main, sides, catalogById, overused)
     if (!rounded && !pairs.length) dropped++
     for (const p of pairs) for (const sd of p.sides) used.set(sd.recipe.title, (used.get(sd.recipe.title) ?? 0) + 1)
     if (re?.test(main.title)) {

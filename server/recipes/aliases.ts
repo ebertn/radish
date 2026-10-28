@@ -258,6 +258,8 @@ export const ALIASES: Record<string, ItemId | null> = {
   orecchiette: 'short-pasta',
   fusilli: 'short-pasta',
   noodle: 'egg-noodles',
+  tteok: 'rice-cakes',
+  'rice cake': 'rice-cakes',
   barley: 'pearl-barley',
   'golden raisin': 'raisins',
   prune: 'dates',

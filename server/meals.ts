@@ -1,7 +1,7 @@
 // Turns mains into dinners. A main that's a dinner on its own plans as is; one that isn't (a salmon fillet,
 // a bowl of pasta) is paired with the sides that best round out the plate and suit its flavors. A pairing
 // is one recipe to the rest of the app: merged ingredients, one timeline, one id ("<main>+<side>[+<side>]").
-import type { CatalogItem, DietLevel, ItemId, Level, Phase, Recipe, RecipeIngredient, SideRef } from '../shared/domain.ts'
+import type { CatalogItem, DietLevel, RecipeId, ItemId, Level, Phase, Recipe, RecipeIngredient, SideRef } from '../shared/domain.ts'
 import { balance, coverage, isRounded, PARTS, type Plate, plateOf } from '../shared/plate.ts'
 import { BASICS } from './basics.ts'
 
@@ -137,10 +137,14 @@ export interface Pairing {
 }
 
 const PAIRINGS_PER_MAIN = 3
+// Score a side loses per doubling of the mains it would otherwise pair with, past CROWD_FREE of them.
+const CROWDING = 10
+const CROWD_FREE = 25
+const MIN_MERIT = 12
 const EASY_STARCH = (s: Side) => s.recipe.course === 'basic' && coverage(s.plate).starch >= 0.7 && coverage(s.plate).veg < 0.3
 
 /** The sides that could round out `main`, best first. Empty when it's a dinner already with some vegetables. */
-export function pairingsFor(main: Recipe, sides: Side[], catalog: Map<ItemId, CatalogItem>): Pairing[] {
+export function pairingsFor(main: Recipe, sides: Side[], catalog: Map<ItemId, CatalogItem>, overused: Map<RecipeId, number> = new Map()): Pairing[] {
   const plate = plateOf(main.ingredients, catalog, main.macros)
   const rounded = isRounded(plate)
   const before = balance(plate)
@@ -168,6 +172,8 @@ export function pairingsFor(main: Recipe, sides: Side[], catalog: Map<ItemId, Ca
     // A protein on a plate that has one already ("salmon with shrimp") isn't a pairing, nor is more of the
     // main's own protein ("broccoli rice with eggs" with fried eggs).
     if (cov.protein >= 0.7 && set.some((s) => coverage(s.plate).protein >= 0.5)) continue
+    // Rice cakes beside pasta is two starches, not a dinner.
+    if (cov.starch >= 0.7 && set.some((s) => coverage(s.plate).starch >= 0.5)) continue
     if (set.some((s) => s.recipe.ingredients.some((i) => i.itemId && mainItems.has(i.itemId) && plateOf([{ itemId: i.itemId, qtyPerServing: 100 }], catalog).protein > 0))) continue
     const why: string[] = PARTS.filter((p) => cov[p] < 0.7 && coverage(merged)[p] >= 0.7).map((p) => `adds ${p}`)
     const fits = set.map((s) => cohesion(flavor, s.flavor))
@@ -178,7 +184,10 @@ export function pairingsFor(main: Recipe, sides: Side[], catalog: Map<ItemId, Ca
     const ovens = [main, ...set.map((s) => s.recipe)].filter((r) => r.equipment.includes('oven')).length
     const effort = set.reduce((e, s) => e + s.recipe.ingredients.length * 1.2 + Math.max(0, s.recipe.totalMinutes - main.totalMinutes) * 0.6, 0) + (set.length - 1) * 6
     const keepsDiet = set.every((s) => DIET_RANK.indexOf(s.recipe.diet) >= DIET_RANK.indexOf(main.diet))
-    const score = 60 * gain + 40 * fit + 30 * Math.min(1, suggested) + 8 * Math.max(0, suggested - 1) + 4 * shared - 6 * Math.max(0, ovens - 1) - effort - (keepsDiet ? 0 : 12)
+    const merit = 60 * gain + 40 * fit + 30 * Math.min(1, suggested) + 8 * Math.max(0, suggested - 1) + 4 * shared - 6 * Math.max(0, ovens - 1) - effort - (keepsDiet ? 0 : 12)
+    // A weak side is worse than none: the main then just isn't planned.
+    if (merit < MIN_MERIT) continue
+    const score = merit - set.reduce((a, s) => a + (overused.get(s.recipe.id) ?? 0), 0)
     if (fit >= 0.7) why.push('same flavors')
     else if (fit < 0.25) why.push('flavor clash')
     out.push({ sides: set, score, roundness: balance(merged), why })
@@ -212,14 +221,25 @@ export function sidesFrom(recipes: Recipe[], catalog: Map<ItemId, CatalogItem>, 
  * The dinners the planner chooses from: every main that's a dinner by itself, and the best pairings for
  * every main. Side recipes and basics are never planned alone, but they stay addressable by id.
  */
+/** The score each side gives up for how many mains it would win unpenalized. */
+export function crowding(mains: Recipe[], sides: Side[], catalog: Map<ItemId, CatalogItem>): Map<RecipeId, number> {
+  const wins = new Map<RecipeId, number>()
+  for (const main of mains) for (const p of pairingsFor(main, sides, catalog)) for (const s of p.sides) wins.set(s.recipe.id, (wins.get(s.recipe.id) ?? 0) + 1)
+  return new Map([...wins].map(([id, n]) => [id, CROWDING * Math.log2(1 + n / CROWD_FREE)]))
+}
+
 export function composeMeals(recipes: Recipe[], catalog: Map<ItemId, CatalogItem>, since: string): { meals: Recipe[]; sides: Recipe[] } {
   const sides = sidesFrom(recipes, catalog, since)
+  const mains = recipes.filter((r) => r.course === 'main')
+  // Left alone, the cheapest way to add protein (beans, a fried egg) becomes the side for hundreds of mains,
+  // and every week tastes the same. A first pass counts how often each side wins; the second pass charges the
+  // popular ones for it, so the best side wins only where it's clearly best.
+  const overused = crowding(mains, sides, catalog)
   const meals: Recipe[] = []
-  for (const main of recipes) {
-    if (main.course !== 'main') continue
+  for (const main of mains) {
     const plate = plateOf(main.ingredients, catalog, main.macros)
     if (isRounded(plate)) meals.push({ ...main, roundness: balance(plate) })
-    for (const p of pairingsFor(main, sides, catalog)) meals.push(combine(main, p.sides, p.roundness))
+    for (const p of pairingsFor(main, sides, catalog, overused)) meals.push(combine(main, p.sides, p.roundness))
   }
   return { meals, sides: sides.map((s) => s.recipe) }
 }

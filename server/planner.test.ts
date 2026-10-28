@@ -237,6 +237,19 @@ describe('planWeek', () => {
     expect(ids(run(items, [recent, old], { settings: settings({ nights: [0] }) }))).toEqual(['recent'])
   })
 
+  it('steers away from the main ingredient of last week, not just the same dish', () => {
+    const items = [item('extra-firm-tofu'), item('tempeh')]
+    const rs = [
+      recipe('tofu-new', { 'extra-firm-tofu': 100 }, { rating: 4.7, ratingCount: 2000 }),
+      recipe('tempeh', { tempeh: 100 }, { rating: 4.5, ratingCount: 2000 }),
+      recipe('tofu-last-week', { 'extra-firm-tofu': 100 }),
+    ]
+    const s = settings({ nights: [0] })
+    expect(ids(run(items, rs, { settings: s, exclude: ['tofu-last-week'] }))).toEqual(['tofu-new'])
+    const after = run(items, rs, { settings: s, exclude: ['tofu-last-week'], recent: [{ recipeId: 'tofu-last-week', weeksAway: 1 }] })
+    expect(ids(after)).toEqual(['tempeh'])
+  })
+
   it('is deterministic per week and varies across weeks', () => {
     const it1 = item('x')
     const rs = Array.from({ length: 40 }, (_, i) => recipe(`r${i}`, { x: 10 }, { rating: 4.5 }))
@@ -250,15 +263,15 @@ describe('planWeek', () => {
 })
 
 describe('swapOptions', () => {
-  // Mon and Tue are kept and buy rice and chicken; Wed's current dinner uses only those, so a fit swap can too.
+  // Mon and Tue are kept and buy rice, chicken and lemon; Wed's current dinner uses only those, so a fit swap can too.
   const items = [item('rice'), item('chicken', { aisle: 'Meat & seafood', diet: 'meat' }), ...['beans', 'corn', 'tortillas', 'cotija', 'lentils', 'ghee', 'spinach', 'naan', 'lemon'].map((id) => item(id))]
   const recipes = [
     recipe('mon', { rice: 25, chicken: 25 }, { cuisine: 'Chinese' }),
-    recipe('tue', { rice: 25, chicken: 25 }, { cuisine: 'Thai' }),
+    recipe('tue', { rice: 25, lemon: 25 }, { cuisine: 'Thai' }),
     recipe('wed', { rice: 25, chicken: 25 }, { cuisine: 'Korean' }),
-    recipe('reuse', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.5 }),
-    recipe('reuse2', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.3 }),
-    recipe('reuse3', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.3 }),
+    recipe('reuse', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.7 }),
+    recipe('reuse2', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.5 }),
+    recipe('reuse3', { rice: 25, chicken: 25 }, { cuisine: 'Korean', rating: 4.5 }),
     recipe('tacos', { beans: 25, corn: 25, tortillas: 25, cotija: 25 }, { cuisine: 'Mexican', rating: 5 }),
     recipe('dal', { lentils: 25, ghee: 25, spinach: 25, naan: 25 }, { cuisine: 'Indian', rating: 5 }),
     recipe('lemony', { rice: 25, lemon: 25 }, { cuisine: 'Korean', rating: 4.2 }),

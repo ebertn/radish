@@ -34,7 +34,7 @@ const BY_ID: Record<ItemId, Weights> = {
   avocado: { veg: 0.6 }, apple: { veg: 0.4 }, pineapple: { veg: 0.4 }, peach: { veg: 0.4 }, corn: { veg: 0.7, starch: 0.4 },
   'russet-potato': { starch: 1 }, 'yukon-gold-potato': { starch: 1 }, 'red-potato': { starch: 1 }, 'baby-potatoes': { starch: 1 },
   'sweet-potato': { starch: 0.8, veg: 0.4 }, 'butternut-squash': { veg: 0.8, starch: 0.3 }, parsnip: { veg: 0.6, starch: 0.4 },
-  gnocchi: { starch: 1 }, polenta: { starch: 4 }, 'pizza-dough': { starch: 1.6 }, 'puff-pastry': { starch: 1 }, phyllo: { starch: 1 },
+  gnocchi: { starch: 1 }, 'rice-cakes': { starch: 1 }, polenta: { starch: 4 }, 'pizza-dough': { starch: 1.6 }, 'puff-pastry': { starch: 1 }, phyllo: { starch: 1 },
   'pie-crust': { starch: 1 }, 'rolled-oats': { starch: 2.5 }, couscous: { starch: 2.5 }, 'pearl-couscous': { starch: 2.5 },
   'pearl-barley': { starch: 3 }, 'rice-paper': { starch: 1.5 }, 'wonton-wrappers': { starch: 1.5 }, flour: {}, panko: {}, cornstarch: {},
 }

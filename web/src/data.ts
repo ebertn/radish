@@ -79,6 +79,14 @@ function nearbyDinners(plans: State['plans'], weekStart: IsoDate): RecipeId[] {
     .flatMap(([, rec]) => rec?.plan.dinners.map((d) => d.recipeId) ?? [])
 }
 
+// Dinners from up to six weeks either side, so the planner can steer away from last week's main ingredient and sides.
+function recentDinners(plans: State['plans'], weekStart: IsoDate): NonNullable<PlanRequest['recent']> {
+  return Object.entries(plans).flatMap(([w, rec]) => {
+    const weeksAway = Math.round(Math.abs(daysBetween(w, weekStart)) / 7)
+    return weeksAway < 1 || weeksAway > 6 ? [] : (rec?.plan.dinners.map((d) => ({ recipeId: d.recipeId, weeksAway })) ?? [])
+  })
+}
+
 // The request a mode sends, plus the removed nights and excluded recipes it leaves behind for the week.
 function requestFor(s: State, weekStart: IsoDate, mode: PlanMode): { body: PlanRequest; removed: Weekday[]; excluded: RecipeId[] } {
   const current = s.plans[weekStart]?.plan
@@ -106,6 +114,7 @@ function requestFor(s: State, weekStart: IsoDate, mode: PlanMode): { body: PlanR
     owned: s.owned,
     keep,
     exclude: [...new Set([...excluded, ...nearbyDinners(s.plans, weekStart), ...s.blocked.map((b) => b.recipeId)])],
+    recent: recentDinners(s.plans, weekStart),
   }
   return { body, removed, excluded }
 }
