@@ -1605,6 +1605,9 @@ img {
   overflow-y: auto;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
+  /* touch-action stops at the nearest scroll container, so the layer's pan-y doesn't reach in here.
+     Without it the browser claims sideways swipes and cancels the swipe back. */
+  touch-action: pan-y;
   padding-bottom: calc(120px + var(--safe-bottom));
 }
 .back-btn {
