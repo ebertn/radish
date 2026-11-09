@@ -316,6 +316,16 @@ function ShoppingDaySheet() {
   )
 }
 
+// The chain's logo; the store's first letter when it has none or the logo fails to load.
+function StoreLogo({ name, logo }: { name: string; logo: string | null }) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <span className="store-logo" aria-hidden="true">
+      {logo && !failed ? <img src={logo} alt="" onError={() => setFailed(true)} /> : name.trim().charAt(0).toUpperCase()}
+    </span>
+  )
+}
+
 function StorePickerSheet() {
   const zip = useApp((s) => s.settings.zip)
   const storeId = useApp((s) => s.settings.storeId)
@@ -330,13 +340,14 @@ function StorePickerSheet() {
             <button
               key={st.id}
               type="button"
-              className={st.id === storeId ? 'on' : ''}
+              className={`store-option${st.id === storeId ? ' on' : ''}`}
               onClick={() => {
                 updateSettings({ storeId: st.id })
                 back()
               }}
             >
-              <span>
+              <StoreLogo name={st.name} logo={st.logo} />
+              <span className="store-option-text">
                 {storeLabel(st)}
                 <small>
                   {st.address} · {(st.distanceKm * 0.621).toFixed(1)} mi · {st.priceSource === 'live' ? 'Live prices' : `Estimated at ${priceIndexText(st.priceIndex)} the national average`}

@@ -2199,6 +2199,32 @@ html[data-theme='dark'] .ing-grid {
 .menu-list.radio button.on {
   font-weight: 600;
 }
+.menu-list > button.store-option {
+  justify-content: flex-start;
+}
+.store-option-text {
+  flex: 1;
+  min-width: 0;
+}
+.store-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--hair);
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 600;
+  color: #000;
+}
+.store-logo img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
 .sheet-stepper {
   display: flex;
   align-items: center;
