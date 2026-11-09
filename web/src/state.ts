@@ -62,6 +62,7 @@ export type Theme = 'halloween' | 'light' | 'dark'
 export interface Persisted {
   settings: Settings
   theme: Theme
+  weekStartsOn: 'sunday' | 'monday' // when "This week" rolls over to the coming Monday's week
   appIcon: AppIcon // home-screen and tab icon
   plans: Record<IsoDate, PlanRecord>
   removedDays: Record<IsoDate, Weekday[]> // nights dropped from one week with "Remove"
@@ -95,6 +96,7 @@ export function emptyPersisted(): Persisted {
   return {
     settings: DEFAULT_SETTINGS,
     theme: 'halloween',
+    weekStartsOn: 'sunday',
     appIcon: DEFAULT_APP_ICON,
     plans: {},
     removedDays: {},

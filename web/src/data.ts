@@ -275,7 +275,7 @@ export const dinnerUses = (dinnerId: RecipeId, recipeId: RecipeId) => dinnerId.s
 
 // Re-plans each night, this week and later, whose dinner includes this recipe, keeping the other nights.
 async function replanNightsWith(recipeId: RecipeId, refill: (dinnerId: RecipeId) => boolean) {
-  const thisWeek = mondayOf(todayIso())
+  const thisWeek = mondayOf(todayIso()) // the week still running, even after the app rolls over on Sunday
   for (const [week, rec] of Object.entries(getState().plans)) {
     if (week < thisWeek || !rec) continue
     // One night at a time: each swap keeps the other nights, including ones already swapped.

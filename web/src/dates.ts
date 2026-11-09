@@ -1,4 +1,5 @@
 import type { IsoDate, Weekday } from '../../shared/domain'
+import { getState } from './state'
 
 const DAY = 86_400_000
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -45,8 +46,16 @@ export function daysBetween(a: IsoDate, b: IsoDate): number {
   return Math.round((parse(b) - parse(a)) / DAY)
 }
 
+/**
+ * The Monday of the week the app calls "This week". Dinners always run Monday to Sunday; with the new week
+ * starting on Sunday, Sunday already belongs to the coming week, so you can shop for it.
+ */
+export function thisWeekStart(): IsoDate {
+  return mondayOf(getState().weekStartsOn === 'sunday' ? addDays(TODAY, 1) : TODAY)
+}
+
 export function weekStarts(): IsoDate[] {
-  const first = mondayOf(TODAY)
+  const first = thisWeekStart()
   return Array.from({ length: WEEKS_SHOWN }, (_, i) => addDays(first, i * 7))
 }
 
@@ -65,14 +74,14 @@ export function rangeLabel(weekStart: IsoDate): string {
 }
 
 export function weekName(weekStart: IsoDate): string {
-  const offset = daysBetween(mondayOf(TODAY), weekStart) / 7
+  const offset = daysBetween(thisWeekStart(), weekStart) / 7
   if (offset === 0) return 'This week'
   if (offset === 1) return 'Next week'
   if (offset === -1) return 'Last week'
   return rangeLabel(weekStart)
 }
 
-// The week a fresh session opens on: this week, unless it's the weekend and the week is all but over.
+// The week a fresh session opens on: this week, unless the weekend has come and the week is all but over.
 export function defaultWeekIndex(): number {
-  return weekdayOf(TODAY) >= 5 ? 1 : 0
+  return thisWeekStart() === mondayOf(TODAY) && weekdayOf(TODAY) >= 5 ? 1 : 0
 }

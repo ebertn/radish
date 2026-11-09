@@ -8,6 +8,11 @@ import { monthDay } from '../dates'
 import { openSheet, push, setTab } from '../nav'
 import { setState, useApp, type RecipeRef, type Theme } from '../state'
 
+const WEEK_STARTS: { value: 'sunday' | 'monday'; label: string }[] = [
+  { value: 'sunday', label: 'Sunday' },
+  { value: 'monday', label: 'Monday' },
+]
+
 const THEMES: { value: Theme; label: string }[] = [
   { value: 'halloween', label: 'Halloween' },
   { value: 'light', label: 'Light' },
@@ -36,6 +41,7 @@ export function You() {
   const cooked = useApp((s) => s.cooked)
   const code = useApp((s) => s.creatorCode)
   const theme = useApp((s) => s.theme)
+  const weekStartsOn = useApp((s) => s.weekStartsOn)
   const appIcon = useApp((s) => s.appIcon)
 
   return (
@@ -64,6 +70,14 @@ export function You() {
         <section className="card theme-card">
           <div className="label">Theme</div>
           <Segmented options={THEMES} value={theme} onChange={(t) => setState({ theme: t })} />
+        </section>
+
+        <section className="card theme-card">
+          <div className="label">New week starts</div>
+          <Segmented options={WEEK_STARTS} value={weekStartsOn} onChange={(v) => setState({ weekStartsOn: v })} />
+          <p className="icon-picker-note">
+            {weekStartsOn === 'sunday' ? 'On Sundays, This week is the one starting tomorrow, so you can shop for it.' : 'This week turns over on Monday.'} Dinners run Monday to Sunday either way.
+          </p>
         </section>
 
         <section className="card theme-card">

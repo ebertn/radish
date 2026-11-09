@@ -16,11 +16,11 @@ import { You } from './screens/You'
 import { applyAppIcon } from './appIcon'
 import { applyTheme, useApp } from './state'
 
-const WEEKS = weekStarts()
-
 export function App() {
   const tab = useNav((n) => n.tab)
   const navWeek = useNav((n) => n.week)
+  const weekStartsOn = useApp((s) => s.weekStartsOn)
+  const WEEKS = useMemo(weekStarts, [weekStartsOn])
   const index = navWeek < 0 ? defaultWeekIndex() : navWeek
   const zip = useApp((s) => s.settings.zip)
   const [segment, setSegment] = useState<GrocerySegment>('list')
