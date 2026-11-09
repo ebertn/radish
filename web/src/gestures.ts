@@ -30,6 +30,9 @@ export interface DragOptions {
 
 class VelocityTracker {
   private samples: { t: number; x: number; y: number }[] = []
+  reset() {
+    this.samples = []
+  }
   add(e: PointerEvent) {
     const t = e.timeStamp
     this.samples.push({ t, x: e.clientX, y: e.clientY })
@@ -63,6 +66,7 @@ export function attachDrag(el: HTMLElement, opts: DragOptions): () => void {
     startX = e.clientX
     startY = e.clientY
     locked = false
+    tracker.reset()
     tracker.add(e)
   }
 
@@ -100,12 +104,13 @@ export function attachDrag(el: HTMLElement, opts: DragOptions): () => void {
     if (e.pointerId !== pointerId) return
     pointerId = null
     if (owners.get(e.pointerId) === self) owners.delete(e.pointerId)
+    // Sample the release too, so a finger that stopped before lifting reads as still, not as a flick.
+    tracker.add(e)
     if (locked) {
       swallowNextClick(el)
       opts.onEnd(info(e))
     }
     locked = false
-    tracker.add(e)
   }
 
   function cancel(e: PointerEvent) {
@@ -236,6 +241,13 @@ export function attachMouseSwipe(el: HTMLElement): () => void {
     if (e.pointerId !== id) return
     const dx = e.clientX - startX
     if (!dragging && Math.abs(dx) > 6) {
+      // Dragging past the first or last page has nothing to scroll: leave it to an outer gesture
+      // (the recipe's swipe back).
+      const max = el.scrollWidth - el.clientWidth
+      if ((dx > 0 && startLeft <= 0) || (dx < 0 && startLeft >= max - 1)) {
+        id = null
+        return
+      }
       dragging = true
       el.setPointerCapture(e.pointerId)
       el.style.scrollSnapType = 'none'

@@ -94,6 +94,14 @@ function RecipeStack() {
 
 const EDGE = 24
 
+function scrollsBackAt(target: Element, root: Element): boolean {
+  for (let n: Element | null = target; n && n !== root; n = n.parentElement) {
+    if (n.matches('input, textarea, .slider')) return true
+    if (n.scrollWidth > n.clientWidth && n.scrollLeft > 0 && getComputedStyle(n).overflowX !== 'hidden') return true
+  }
+  return false
+}
+
 function RecipeLayer({ overlay, depth, closing, onGone }: { overlay: RecipeOverlay; depth: number; closing: boolean; onGone: () => void }) {
   const layer = useRef<HTMLDivElement>(null)
   const x = useRef(window.innerWidth)
@@ -136,7 +144,9 @@ function RecipeLayer({ overlay, depth, closing, onGone }: { overlay: RecipeOverl
     const el = layer.current!
     return attachDrag(el, {
       axis: 'x',
-      accept: (e) => e.clientX - el.getBoundingClientRect().left <= EDGE,
+      // Anywhere on the page, like a full-width back swipe. From the edge it always works; elsewhere a
+      // sideways scroller that can still move back (the stats pager on page 2) keeps the swipe.
+      accept: (e) => e.clientX - el.getBoundingClientRect().left <= EDGE || !scrollsBackAt(e.target as Element, el),
       shouldLock: (dx) => dx > 0,
       onStart: () => stop.current(),
       onMove: ({ dx }) => apply(Math.max(0, dx)),
