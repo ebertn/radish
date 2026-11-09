@@ -1,11 +1,10 @@
 import { useLayoutEffect, useRef } from 'react'
-import type { Allergen, Avoidable, Diet, DinnerTime, EatingStyle, Equipment, HealthLevel, IsoDate, Store, Weekday } from '../../../shared/domain'
+import type { Allergen, Avoidable, Diet, DinnerTime, EatingStyle, Equipment, HealthLevel, IsoDate, Weekday } from '../../../shared/domain'
 import { HEALTH } from '../../../shared/health'
 import { Chip, Segmented, Slider, Stepper, Toggle } from '../components/Controls'
-import { SearchIcon, ShuffleIcon, UpDownIcon } from '../components/Icons'
+import { SearchIcon, ShuffleIcon } from '../components/Icons'
 import { WeekChips } from '../components/WeekChips'
 import { WeekPager } from '../components/WeekPager'
-import { ensureStores } from '../data'
 import { DAY_LETTERS, rangeLabel, weekName } from '../dates'
 import { money, plural, wholeMoney } from '../format'
 import { openSheet } from '../nav'
@@ -92,12 +91,6 @@ function healthRules(level: HealthLevel): string {
 export const BUDGET_MIN = 2000
 export const BUDGET_MAX = 10500
 
-export const priceIndexText = (index: number) => `${index.toFixed(2).replace(/0$/, '')}×`
-
-export function storeLabel(store: Pick<Store, 'name' | 'priceSource' | 'priceIndex'>) {
-  return store.priceSource === 'estimate' ? `${store.name} (${priceIndexText(store.priceIndex)})` : store.name
-}
-
 export function Plan({ weeks, index, onIndex }: { weeks: IsoDate[]; index: number; onIndex: (i: number) => void }) {
   const scrollTop = useRef(0)
   return (
@@ -139,8 +132,6 @@ function PlanBody({ weekStart }: { weekStart: IsoDate }) {
   const s = useApp((st) => st.settings)
   const record = useApp((st) => st.plans[weekStart])
   const planning = useApp((st) => st.planning[weekStart] ?? false)
-  const stores = useApp((st) => st.stores[s.zip])
-  const store = stores?.find((x) => x.id === s.storeId)
   const nights = s.nights.length
   const dinners = record?.plan.dinners.length ?? 0
   const meatlessMax = s.diet === 'anything' || s.diet === 'pescatarian' ? nights : 0
@@ -305,31 +296,6 @@ function PlanBody({ weekStart }: { weekStart: IsoDate }) {
         <Chip className="search-chip" onClick={() => openSheet('leave-out')}>
           <SearchIcon size={17} /> Leave out something else
         </Chip>
-      </section>
-
-      <section className="card">
-        <div className="label">Where you shop</div>
-        <label className="zip-row">
-          <span>ZIP</span>
-          <input
-            inputMode="numeric"
-            autoComplete="postal-code"
-            maxLength={5}
-            value={s.zip}
-            onChange={(e) => {
-              const zip = e.target.value.replace(/\D/g, '').slice(0, 5)
-              updateSettings({ zip })
-              ensureStores(zip)
-            }}
-          />
-        </label>
-        <button type="button" className="store-btn" disabled={!stores?.length} onClick={() => openSheet('store-picker')}>
-          {store ? storeLabel(store) : stores ? (stores.length ? 'Pick your store' : 'No stores found nearby') : /^\d{5}$/.test(s.zip) ? 'Finding stores…' : 'Enter your ZIP'}
-          <UpDownIcon size={16} />
-        </button>
-        <button type="button" className="text-link" onClick={() => openSheet('missing-store')}>
-          Don't see your store?
-        </button>
       </section>
 
       <p className="footer-note">These settings apply to every week.</p>

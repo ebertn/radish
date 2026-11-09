@@ -9,9 +9,8 @@ import { DAY_NAMES, monthDay, todayIso } from '../dates'
 import { minutes, money, plural } from '../format'
 import { back, openSheet, push, useNav } from '../nav'
 import { setState, updateSettings, useApp, type RecipeRef } from '../state'
-import { listText, useStore } from './Grocery'
+import { listText, priceIndexText, storeLabel, useStore } from './Grocery'
 import { removeDinner, swapDinner } from './Home'
-import { priceIndexText, storeLabel } from './Plan'
 import { shoppingDate } from './shopping'
 
 // Keeps a sheet's payload while it animates closed (the overlay is already gone by then).

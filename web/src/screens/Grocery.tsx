@@ -1,14 +1,14 @@
 import { useMemo } from 'react'
 import type { Aisle, IsoDate, Leftover, ListLine, Store } from '../../../shared/domain'
 import { PageDots, Segmented } from '../components/Controls'
-import { CartIcon, CheckIcon, InfoIcon, LeafIcon, PencilIcon, ShareIcon, SnowflakeIcon, TruckIcon, JarIcon } from '../components/Icons'
+import { CartIcon, CheckIcon, InfoIcon, UpDownIcon, LeafIcon, PencilIcon, ShareIcon, SnowflakeIcon, TruckIcon, JarIcon } from '../components/Icons'
 import { toast } from '../components/Toast'
 import { WeekPager } from '../components/WeekPager'
-import { retryPlan, toggleChecked } from '../data'
+import { ensureStores, retryPlan, toggleChecked } from '../data'
 import { monthDay, rangeLabel, weekName } from '../dates'
 import { fractionWords, money, plural } from '../format'
 import { openSheet } from '../nav'
-import { useApp } from '../state'
+import { updateSettings, useApp } from '../state'
 import { shoppingDayText } from './shopping'
 
 export type GrocerySegment = 'list' | 'storing'
@@ -21,6 +21,45 @@ const GROUPS: { title: string; aisles: Aisle[] }[] = [
 
 export function useStore(): Store | null {
   return useApp((s) => s.stores[s.settings.zip]?.find((st) => st.id === s.settings.storeId) ?? null)
+}
+
+export const priceIndexText = (index: number) => `${index.toFixed(2).replace(/0$/, '')}×`
+
+export function storeLabel(store: Pick<Store, 'name' | 'priceSource' | 'priceIndex'>) {
+  return store.priceSource === 'estimate' ? `${store.name} (${priceIndexText(store.priceIndex)})` : store.name
+}
+
+// The ZIP and the store every week is priced at. Shown on each week's list, since it decides the prices.
+function WhereYouShop() {
+  const s = useApp((st) => st.settings)
+  const stores = useApp((st) => st.stores[s.zip])
+  const store = stores?.find((x) => x.id === s.storeId)
+  return (
+    <section className="card">
+      <div className="label">Where you shop</div>
+      <label className="zip-row">
+        <span>ZIP</span>
+        <input
+          inputMode="numeric"
+          autoComplete="postal-code"
+          maxLength={5}
+          value={s.zip}
+          onChange={(e) => {
+            const zip = e.target.value.replace(/\D/g, '').slice(0, 5)
+            updateSettings({ zip })
+            ensureStores(zip)
+          }}
+        />
+      </label>
+      <button type="button" className="store-btn" disabled={!stores?.length} onClick={() => openSheet('store-picker')}>
+        {store ? storeLabel(store) : stores ? (stores.length ? 'Pick your store' : 'No stores found nearby') : /^\d{5}$/.test(s.zip) ? 'Finding stores…' : 'Enter your ZIP'}
+        <UpDownIcon size={16} />
+      </button>
+      <button type="button" className="text-link" onClick={() => openSheet('missing-store')}>
+        Don't see your store?
+      </button>
+    </section>
+  )
 }
 
 export function listText(weekStart: IsoDate, list: ListLine[], storeName: string): string {
@@ -136,6 +175,7 @@ function ShoppingList({ weekStart }: { weekStart: IsoDate }) {
         ) : (
           <div className="card total-card sk-card" />
         )}
+        <WhereYouShop />
       </div>
     )
   }
@@ -160,6 +200,7 @@ function ShoppingList({ weekStart }: { weekStart: IsoDate }) {
         </div>
         <StoreTile store={store} />
       </section>
+      <WhereYouShop />
 
       {groups.map((g) => (
         <div key={g.title} className="list-group">
