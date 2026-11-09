@@ -3,7 +3,7 @@ import { Logo } from '../components/Logo'
 import { DotsIcon, SwapIcon, ThumbDown, ThumbUp, TimerIcon } from '../components/Icons'
 import { WeekChips } from '../components/WeekChips'
 import { WeekPager } from '../components/WeekPager'
-import { canPlan, planWeek, retryPlan } from '../data'
+import { canPlan, needsStore, planWeek, retryPlan } from '../data'
 import { DAY_NAMES, weekName } from '../dates'
 import { minutes, money } from '../format'
 import { openSheet, push, setTab } from '../nav'
@@ -32,6 +32,7 @@ function HomeWeek({ weekStart }: { weekStart: IsoDate }) {
   const error = useApp((s) => s.planErrors[weekStart])
   const ready = useApp(canPlan)
   const zip = useApp((s) => s.settings.zip)
+  const noStore = useApp(needsStore)
 
   return (
     <div className="page-scroll">
@@ -41,6 +42,13 @@ function HomeWeek({ weekStart }: { weekStart: IsoDate }) {
           <p>Add your ZIP so we can price dinners at a store near you.</p>
           <button type="button" className="pill-btn" onClick={() => setTab('plan')}>
             Set up in Plan
+          </button>
+        </div>
+      ) : noStore ? (
+        <div className="empty-note">
+          <p>Pick the store you shop at most. Every week is priced there until you pick another.</p>
+          <button type="button" className="pill-btn" onClick={() => openSheet('store-picker')}>
+            Choose your store
           </button>
         </div>
       ) : error && !plan ? (

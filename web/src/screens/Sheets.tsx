@@ -322,6 +322,7 @@ function StorePickerSheet() {
   const stores = useApp((s) => s.stores[zip]) ?? []
   return (
     <Sheet id="store-picker" title={`Stores near ${zip}`}>
+      <p className="sheet-text">Pick the store you shop at most. Every week is priced there, and it only changes when you pick another.</p>
       <div className="menu-list radio">
         {[...stores]
           .sort((a, b) => a.distanceKm - b.distanceKm)

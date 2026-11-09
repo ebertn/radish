@@ -20,17 +20,8 @@ export function ensureStores(zip: string) {
   if (!/^\d{5}$/.test(zip) || storesRequested.has(zip)) return
   storesRequested.add(zip)
   getStores(zip)
-    .then((stores) => {
-      setState((s) => {
-        const patch: Partial<State> = { stores: { ...s.stores, [zip]: stores } }
-        // No store chosen yet: take the nearest one.
-        if (s.settings.zip === zip && !s.settings.storeId && stores.length) {
-          const nearest = [...stores].sort((a, b) => a.distanceKm - b.distanceKm)[0]!
-          patch.settings = { ...s.settings, storeId: nearest.id }
-        }
-        return patch
-      })
-    })
+    // Only the user picks the store. The app never chooses one for them.
+    .then((stores) => setState((s) => ({ stores: { ...s.stores, [zip]: stores } })))
     .catch(() => storesRequested.delete(zip))
 }
 
@@ -70,8 +61,14 @@ const sequence: Record<IsoDate, number> = {}
 
 // Waits for the account's state, so a tab never plans a week the server already has.
 export function canPlan(s: State): boolean {
-  return s.synced && /^\d{5}$/.test(s.settings.zip) && s.settings.storeId !== null
+  return s.synced && hasStore(s)
 }
+
+/** The store the user picked is one of the stores near their ZIP. */
+export const hasStore = (s: State): boolean => !!s.stores[s.settings.zip]?.some((st) => st.id === s.settings.storeId)
+
+/** Stores near the ZIP have loaded, and none of them is the user's pick: they need to choose one. */
+export const needsStore = (s: State): boolean => !!s.stores[s.settings.zip] && !hasStore(s)
 
 // Dinners already planned within two weeks either side, so neighboring weeks don't repeat each other.
 function nearbyDinners(plans: State['plans'], weekStart: IsoDate): RecipeId[] {

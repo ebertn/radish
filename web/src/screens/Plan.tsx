@@ -318,13 +318,13 @@ function PlanBody({ weekStart }: { weekStart: IsoDate }) {
             value={s.zip}
             onChange={(e) => {
               const zip = e.target.value.replace(/\D/g, '').slice(0, 5)
-              updateSettings({ zip, storeId: zip === s.zip ? s.storeId : null })
+              updateSettings({ zip })
               ensureStores(zip)
             }}
           />
         </label>
         <button type="button" className="store-btn" disabled={!stores?.length} onClick={() => openSheet('store-picker')}>
-          {store ? storeLabel(store) : stores ? (stores.length ? 'Pick a store' : 'No stores found nearby') : /^\d{5}$/.test(s.zip) ? 'Finding stores…' : 'Enter your ZIP'}
+          {store ? storeLabel(store) : stores ? (stores.length ? 'Pick your store' : 'No stores found nearby') : /^\d{5}$/.test(s.zip) ? 'Finding stores…' : 'Enter your ZIP'}
           <UpDownIcon size={16} />
         </button>
         <button type="button" className="text-link" onClick={() => openSheet('missing-store')}>
