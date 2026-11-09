@@ -4,12 +4,12 @@ import { Stepper } from '../components/Controls'
 import { CheckIcon, ChevronRight, LinkOutIcon, SearchIcon, SwapIcon, TimerIcon } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { toast } from '../components/Toast'
-import { dontRecommend, fixCourse, planWeek, swapOptions, toggleFavorite, useRecipe } from '../data'
+import { dontRecommend, ensureStores, fixCourse, planWeek, swapOptions, toggleFavorite, useRecipe } from '../data'
 import { DAY_NAMES, monthDay, todayIso } from '../dates'
 import { minutes, money, plural } from '../format'
 import { back, openSheet, push, useNav } from '../nav'
 import { setState, updateSettings, useApp, type RecipeRef } from '../state'
-import { listText, priceIndexText, storeLabel, useStore } from './Grocery'
+import { listText, StoreLogo, storeDetail, useStore } from './Grocery'
 import { removeDinner, swapDinner } from './Home'
 import { shoppingDate } from './shopping'
 
@@ -315,47 +315,69 @@ function ShoppingDaySheet() {
   )
 }
 
-// The chain's logo; the store's first letter when it has none or the logo fails to load.
-function StoreLogo({ name, logo }: { name: string; logo: string | null }) {
-  const [failed, setFailed] = useState(false)
-  return (
-    <span className="store-logo" aria-hidden="true">
-      {logo && !failed ? <img src={logo} alt="" onError={() => setFailed(true)} /> : name.trim().charAt(0).toUpperCase()}
-    </span>
-  )
-}
-
 function StorePickerSheet() {
   const zip = useApp((s) => s.settings.zip)
   const storeId = useApp((s) => s.settings.storeId)
-  const stores = useApp((s) => s.stores[zip]) ?? []
+  const stores = useApp((s) => s.stores[zip])
   return (
-    <Sheet id="store-picker" title={`Stores near ${zip}`}>
-      <p className="sheet-text">Pick the store you shop at most. Every week is priced there, and it only changes when you pick another.</p>
+    <Sheet id="store-picker" title="Your store">
+      <p className="sheet-text">The store you shop at most. Every week is priced there, and it only changes when you pick another.</p>
+      <label className="zip-row in-sheet">
+        <span>Stores near ZIP</span>
+        <input
+          inputMode="numeric"
+          autoComplete="postal-code"
+          maxLength={5}
+          value={zip}
+          onChange={(e) => {
+            const next = e.target.value.replace(/\D/g, '').slice(0, 5)
+            updateSettings({ zip: next })
+            ensureStores(next)
+          }}
+        />
+      </label>
       <div className="menu-list radio">
-        {[...stores]
-          .sort((a, b) => a.distanceKm - b.distanceKm)
-          .map((st) => (
-            <button
-              key={st.id}
-              type="button"
-              className={`store-option${st.id === storeId ? ' on' : ''}`}
-              onClick={() => {
-                updateSettings({ storeId: st.id })
-                back()
-              }}
-            >
-              <StoreLogo name={st.name} logo={st.logo} />
-              <span className="store-option-text">
-                {storeLabel(st)}
-                <small>
-                  {st.address} · {(st.distanceKm * 0.621).toFixed(1)} mi · {st.priceSource === 'live' ? 'Live prices' : `Estimated at ${priceIndexText(st.priceIndex)} the national average`}
-                </small>
-              </span>
-              {st.id === storeId && <CheckIcon size={20} />}
-            </button>
-          ))}
+        {!/^\d{5}$/.test(zip) ? (
+          <p className="sheet-text">Enter a 5-digit ZIP to see stores.</p>
+        ) : !stores ? (
+          <p className="sheet-text">Finding stores…</p>
+        ) : stores.length === 0 ? (
+          <p className="sheet-text">No supermarkets found near {zip}.</p>
+        ) : (
+          [...stores]
+            .sort((a, b) => a.distanceKm - b.distanceKm)
+            .map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                className={`store-option${st.id === storeId ? ' on' : ''}`}
+                onClick={() => {
+                  updateSettings({ storeId: st.id })
+                  back()
+                }}
+              >
+                <StoreLogo name={st.name} logo={st.logo} />
+                <span className="store-option-text">
+                  {st.name}
+                  <small>
+                    {st.address} · {storeDetail(st)}
+                  </small>
+                </span>
+                {st.id === storeId && <CheckIcon size={20} />}
+              </button>
+            ))
+        )}
       </div>
+      <button
+        type="button"
+        className="text-link"
+        onClick={() => {
+          back()
+          setTimeout(() => openSheet('missing-store'), 50)
+        }}
+      >
+        Don’t see your store?
+      </button>
     </Sheet>
   )
 }
