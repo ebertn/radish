@@ -3,7 +3,7 @@ import { Logo } from '../components/Logo'
 import { DotsIcon, SwapIcon, ThumbDown, ThumbUp, TimerIcon } from '../components/Icons'
 import { WeekChips } from '../components/WeekChips'
 import { WeekPager } from '../components/WeekPager'
-import { canPlan, needsStore, planWeek, retryPlan } from '../data'
+import { canPlan, needsStore, planWeek, retryPlan, useRecipe } from '../data'
 import { DAY_NAMES, weekName } from '../dates'
 import { minutes, money } from '../format'
 import { openSheet, push, setTab } from '../nav'
@@ -109,6 +109,9 @@ function DinnerRow({ weekStart, dinner: d }: { weekStart: IsoDate; dinner: Plann
   const thumbs = useApp((s) => s.thumbs[d.recipeId])
   const planning = useApp((s) => s.planning[weekStart] ?? false)
   const open = () => push({ kind: 'recipe', id: d.recipeId, weekStart, day: d.day })
+  // Weeks planned before dinners carried calories read them from the recipe, so they keep their dinners.
+  const recipe = useRecipe(d.calories === undefined ? d.recipeId : null)
+  const calories = d.calories === undefined ? recipe?.macros?.calories : d.calories
   return (
       <div className="dinner" role="button" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open()}>
         <div className={`dinner-img split-${Math.min(2, d.sides?.length ?? 0)}`}>
@@ -135,7 +138,7 @@ function DinnerRow({ weekStart, dinner: d }: { weekStart: IsoDate; dinner: Plann
               {thumbs?.down ?? 0}
             </span>
           </div>
-          <div className="dinner-cuisine">{d.cuisine || '\u00a0'}</div>
+          <div className="dinner-cuisine">{[calories ? `${calories.toLocaleString()} cal` : '', d.cuisine].filter(Boolean).join(' · ') || '\u00a0'}</div>
         </div>
         <button
           type="button"

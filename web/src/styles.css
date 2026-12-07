@@ -551,6 +551,8 @@ img {
 .dinner-body {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
   margin-top: -1.5px;
   padding-right: 4px;
 }
@@ -599,9 +601,15 @@ img {
   color: var(--soft);
   font-weight: 400;
 }
+/* The last line shares a band with Swap, so a long title pushes both down instead of under the button. */
 .dinner-cuisine {
+  margin-top: auto;
+  min-height: 35px;
+  display: flex;
+  align-items: center;
+  padding-right: 96px;
   font-size: 14px;
-  line-height: 20px;
+  line-height: 18px;
   color: var(--label);
 }
 .dots-btn {
@@ -617,7 +625,7 @@ img {
 .swap-btn {
   position: absolute;
   right: 1px;
-  top: 106px;
+  bottom: 17px;
   height: 35px;
   width: 88px;
   border-radius: 18px;

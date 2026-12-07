@@ -759,6 +759,7 @@ export function buildPlan(chosen: { day: Weekday; recipe: PlanRecipe }[], ctx: B
       totalMinutes: recipe.totalMinutes,
       sides: recipe.sides,
       costPerServing: Math.round((recipeCost.get(recipe.id) ?? 0) / people) as Cents,
+      calories: recipe.macros?.calories ?? null,
     }))
     .sort((a, b) => a.day - b.day)
 

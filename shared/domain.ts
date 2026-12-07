@@ -222,6 +222,9 @@ export interface PlannedDinner {
   totalMinutes: number
   sides: SideRef[]
   costPerServing: Cents // value of the ingredients one serving uses, at package prices (not whole jars)
+  // NYT's calories per serving, main and sides together; null when NYT doesn't publish them.
+  // Absent on weeks planned before it existed.
+  calories?: number | null
 }
 
 export interface ListLine {
