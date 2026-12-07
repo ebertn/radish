@@ -22,6 +22,7 @@ const TO_BASE: Record<string, (item: { unit: string; gPerMl?: number; gPerCount?
   tbsp: (i) => (i.unit === 'ml' ? 15 : 15 * (i.gPerMl ?? 1)),
   tsp: (i) => (i.unit === 'ml' ? 5 : 5 * (i.gPerMl ?? 1)),
   '': () => 1,
+  wedge: () => 0.125, // of a counted lemon or lime
 }
 
 function line([itemId, amount, unit, name]: Line): RecipeIngredient {
@@ -171,15 +172,15 @@ export const BASICS: Basic[] = [
     [['extra-firm-tofu', 4, 'oz', 'Extra-firm tofu'], ['cornstarch', 1, 'tsp', 'Cornstarch'], ['vegetable-oil', 1, 'tbsp', 'Neutral oil'], ['soy-sauce', 1, 'tsp', 'Soy sauce']],
     [step('Press', 'the tofu dry and cut into cubes, then toss with the cornstarch.'), step('Sear', 'in the hot oil until crisp on two sides.', 10), step('Toss', 'with the soy sauce.')]),
   basic('crispy-chickpeas', 'Crispy chickpeas', 'Chickpeas', 30, { middleEastern: 1, mediterranean: 0.8, southAsian: 0.6 }, ['chickpeas'],
-    [['chickpeas', 4.5, 'oz', 'Chickpeas'], oil, ['smoked-paprika', 0.25, 'tsp', 'Smoked paprika'], salt],
-    [step('Heat', 'the oven to 425 degrees.'), step('Dry', 'the drained chickpeas well and toss with the oil, paprika and salt.'), step('Roast', 'until crunchy, shaking the pan once.', 25)]),
+    [['chickpeas', 4.5, 'oz', 'Canned chickpeas, drained and rinsed'], oil, ['smoked-paprika', 0.25, 'tsp', 'Smoked paprika'], salt],
+    [step('Heat', 'the oven to 425 degrees.'), step('Pat', 'the drained chickpeas very dry with a towel, then toss on a sheet pan with the oil, paprika and a pinch of salt.'), step('Roast', 'in one layer until crunchy, shaking the pan once halfway.', 25)]),
   basic('garlic-shrimp', 'Garlicky shrimp', 'Shrimp', 10, { italian: 1, mediterranean: 0.8, latin: 0.5, american: 0.5 }, ['shrimp'],
-    [['shrimp', 4, 'oz', 'Shrimp, peeled'], ['garlic', 1, '', 'Garlic clove'], ['butter', 0.5, 'tbsp', 'Butter'], ['lemon', 0.125, '', 'Lemon'], salt],
-    [step('Season', 'the shrimp with salt.'), step('Sear', 'in the butter with the sliced garlic until pink.', 3), step('Squeeze', 'lemon over the top.')]),
+    [['shrimp', 4, 'oz', 'Peeled and deveined shrimp'], ['garlic', 1, '', 'Garlic clove'], ['butter', 0.5, 'tbsp', 'Butter'], ['lemon', 1, 'wedge', 'Lemon'], salt],
+    [step('Pat', 'the shrimp dry, season with salt and thinly slice the garlic.'), step('Melt', 'the butter in a skillet over medium-high heat.'), step('Cook', 'the shrimp and garlic, turning once, until the shrimp are pink and just opaque.', 3), step('Squeeze', 'the lemon wedge over the top.')]),
   basic('chicken-cutlets', 'Lemony chicken cutlets', 'Chicken', 20, { italian: 0.8, american: 0.8, mediterranean: 0.7 }, ['chicken'],
     [['chicken-breast', 5, 'oz', 'Chicken breast'], ['flour', 1, 'tbsp', 'Flour'], oil, ['lemon', 0.25, '', 'Lemon'], salt],
     [step('Slice', 'the breast in half horizontally, season with salt and dust with flour.'), step('Sear', 'in the oil until golden and cooked through.', 8), step('Squeeze', 'lemon over the cutlets.')]),
   basic('white-beans', 'Garlicky white beans', 'Beans', 10, { italian: 1, mediterranean: 1 }, ['white beans', 'beans', 'cannellini'],
-    [['cannellini-beans', 4.5, 'oz', 'Cannellini beans'], ['garlic', 1, '', 'Garlic clove'], oil, salt],
-    [step('Warm', 'the garlic in the oil.', 1), step('Simmer', 'the drained beans in it with a splash of water until creamy.', 5)]),
+    [['cannellini-beans', 4.5, 'oz', 'Canned cannellini beans, drained and rinsed'], ['garlic', 1, '', 'Garlic clove'], oil, salt],
+    [step('Slice', 'the garlic and warm it in the oil in a small pot over medium-low heat until fragrant.', 1), step('Add', 'the beans, a splash of water and a pinch of salt, and simmer until warmed through and creamy.', 5)]),
 ]

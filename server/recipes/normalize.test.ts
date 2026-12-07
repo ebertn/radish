@@ -17,6 +17,13 @@ describe('parseIngredientLine', () => {
     expect(parseIngredientLine('4 6-ounce lamb steaks')).toMatchObject({ amount: 24, unit: 'oz', name: 'lamb steaks' })
   })
 
+  it('keeps the noun when the name opens with prep or alternatives', () => {
+    expect(parseIngredientLine('3 cups fresh or frozen, unthawed corn kernels (from 3 ears of corn)')).toMatchObject({ unit: 'cup', name: 'fresh or frozen, unthawed corn kernels' })
+    expect(parseIngredientLine('1 pound (21 to 30 count) peeled and deveined shrimp (tails on)')).toMatchObject({ amount: 1, unit: 'lb', name: 'shrimp' })
+    expect(parseIngredientLine('8 cups stemmed and torn kale')).toMatchObject({ name: 'kale' })
+    expect(parseIngredientLine('Handful basil leaves')).toMatchObject({ amount: 1, unit: 'handful', name: 'basil leaves' })
+  })
+
   it('adds a "plus" amount in the first unit', () => {
     // 1 tsp is a third of a tablespoon.
     const p = parseIngredientLine('2 tablespoons plus 1 teaspoon olive oil')

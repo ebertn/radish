@@ -47,6 +47,8 @@ export const oilsSauces: CatalogItem[] = [
   r('ketchup', 'Ketchup', 'g', 567, '20 oz', 349, 'tomato ketchup', { ...fridge, gPerMl: 1.15 }),
   r('worcestershire', 'Worcestershire sauce', 'ml', 296, '10 fl oz', 349, 'worcestershire sauce', { diet: 'fish', allergens: ['fish'] }),
   r('bbq-sauce', 'BBQ sauce', 'g', 510, '18 oz', 349, 'barbecue sauce', { ...fridge, gPerMl: 1.2 }),
+  r('basil-pesto', 'Basil pesto', 'g', 190, '6.7 oz jar', 449, 'basil pesto', { ...fridge, shelfLifeDays: 14, staple: false, diet: 'vegetarian', allergens: ['dairy', 'treeNuts'], gPerMl: 1.0 }),
+  r('preserved-lemons', 'Preserved lemons', 'g', 283, '10 oz jar', 899, 'preserved lemons', { ...fridge, gPerMl: 0.8 }),
   r('capers', 'Capers', 'g', 100, '3.5 oz jar', 349, 'nonpareil capers', { ...fridge, gPerMl: 0.6 }),
   r('salsa', 'Salsa', 'g', 454, '16 oz jar', 399, 'medium chunky salsa', { keeping: 'fridge', shelfLifeDays: 14, staple: false, gPerMl: 1.05 }),
 

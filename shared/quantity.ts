@@ -29,11 +29,19 @@ const SPOON_FRACTIONS: Fraction[] = [
   [3 / 4, '¾'],
   [1, ''],
 ]
+// Things you count or weigh by eye: a quarter of a lemon, not a sixth of a garlic clove.
+const QUARTERS: Fraction[] = [
+  [0, ''],
+  [1 / 4, '¼'],
+  [1 / 2, '½'],
+  [3 / 4, '¾'],
+  [1, ''],
+]
 // Fractions you can measure with a standard cup set.
 const CUP_FRACTIONS = [0, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 1]
 
 // Units shown as decimals, with how many decimals to keep.
-const DECIMAL_UNITS: Record<string, number> = { oz: 1, 'fl oz': 1, g: 0, ml: 0, lb: 2, kg: 2, l: 2 }
+const DECIMAL_UNITS: Record<string, number> = { 'fl oz': 1, g: 0, ml: 0, lb: 2, kg: 2, l: 2 }
 const INVARIANT_UNITS = new Set(['tsp', 'tbsp', 'oz', 'fl oz', 'lb', 'g', 'kg', 'ml', 'l', ''])
 const IRREGULAR_PLURALS: Record<string, string> = { leaf: 'leaves', loaf: 'loaves', half: 'halves' }
 
@@ -46,10 +54,21 @@ export function formatAmount(amount: number | null, unit: string): string {
   if (unit === 'cup') return formatCups(amount)
   if (unit === 'tbsp') return formatTbsp(amount)
   if (unit === 'tsp') return formatTsp(amount)
+  // Under a pound reads in ounces ("3 oz", not "0.2 lb"); ounces round to quarters.
+  if (unit === 'lb' && amount < 1) return formatAmount(amount * 16, 'oz')
+  if (unit === 'oz') return amount < 16 ? `${vulgar(amount, QUARTERS)[0]} oz` : `${Math.round(amount)} oz`
   const decimals = DECIMAL_UNITS[unit]
   if (decimals !== undefined) return `${formatDecimal(amount, decimals)} ${unit}`
-  const [text, value] = vulgar(amount, ALL_FRACTIONS)
+  const [text, value] = vulgar(amount, QUARTERS)
   return unit ? `${text} ${pluralize(unit, value)}` : text
+}
+
+// "Lemons" at ¼ reads "Lemon": a counted ingredient's name agrees with its amount. Only the last word changes.
+export function countedName(name: string, amount: number | null, unit: string): string {
+  if (unit !== '' || amount === null || vulgar(amount, QUARTERS)[1] > 1) return name
+  return name.replace(/(\w+)$/, (w) =>
+    /(?:ss|us|is)$/i.test(w) || w.length <= 3 ? w : w.replace(/(le|lo)aves$/i, '$1af').replace(/ies$/i, 'y').replace(/(?<=[^aeiou]o|ch|sh|x)es$/i, '').replace(/s$/i, ''),
+  )
 }
 
 export function pluralize(unit: string, value: number): string {
@@ -76,7 +95,8 @@ function formatTbsp(tbsp: number): string {
   const whole = Math.floor(tbsp + 0.04)
   const rest = tbsp - whole
   if (whole === 0) return Math.abs(rest - 0.5) < 0.04 ? '½ tbsp' : formatTsp(tbsp * 3)
-  if (rest < 0.04) return `${whole} tbsp`
+  // A spoonful's worth under a tenth of the total isn't worth a second measure.
+  if (rest < 0.04 || rest / tbsp < 0.1) return `${whole} tbsp`
   if (Math.abs(rest - 0.5) < 0.04) return `${whole}½ tbsp`
   return `${whole} tbsp plus ${formatTsp(rest * 3)}`
 }

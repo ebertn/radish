@@ -3,6 +3,9 @@ import type { ItemId } from '../../shared/domain.ts'
 // Ingredient phrase -> catalog item id. Phrases are matched after tokens() (lowercase, singular, prep words
 // dropped), longest phrase first, so "chicken broth" beats "chicken". null claims a phrase for "no item".
 export const ALIASES: Record<string, ItemId | null> = {
+  // Jarred, not the fresh herb or fruit
+  pesto: 'basil-pesto',
+  'preserved lemon brine': 'preserved-lemons',
   // Nothing to buy
   water: null,
   'ice water': null,

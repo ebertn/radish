@@ -52,7 +52,7 @@ export function toStep(sentence: string): Step {
 
 // Phase titles, first matching rule wins. `withMain` appends the main ingredient the step handles ("Sear chicken").
 const TITLE_RULES: { re: RegExp; title: string; withMain?: boolean }[] = [
-  { re: /\b(?:make|prepare|whisk|blend|mix|stir together|combine|puree|purée)\b[^.]*\b(?:sauce|dressing|vinaigrette|glaze)\b/i, title: 'Make the sauce' },
+  { re: /\b(?:make|prepare|whisk|blend|mix|stir together|combine|puree|purée)\b[^.]*\b(?:sauce|glaze)\b/i, title: 'Make the sauce' },
   { re: /\b(?:dressing|vinaigrette)\b/i, title: 'Make the dressing' },
   { re: /\bmarinate|\bmarinade\b/i, title: 'Marinate' },
   { re: /\b(?:sear|brown)\b/i, title: 'Sear', withMain: true },
@@ -82,7 +82,7 @@ function mainIn(text: string, words: string[]): string | null {
 export function phaseTitle(text: string, index: number, count: number): string {
   const firstSentence = splitSentences(text)[0] ?? text
   // The opening step and pure knife work are prep, with the grain started in it when there is one.
-  const knife = /^(?:\S+\s+)?(?:rinse|chop|slice|dice|mince|peel|trim|pat|cut|halve|grate|combine|season|heat the oven|preheat)/i
+  const knife = /^(?:\S+\s+)?(?:(?:finely|thinly|coarsely|roughly)\s+)?(?:rinse|chop|slice|dice|mince|peel|trim|pat|cut|halve|grate|combine|season|heat the oven|preheat)/i
   const cooks = TITLE_RULES.slice(0, 8).some((r) => r.re.test(text))
   const opener = index === 0 && (knife.test(firstSentence) || !cooks || /\b(?:boil|simmer)\b/i.test(text) && mainIn(text, GRAINS))
   if (opener || (knife.test(firstSentence) && !cooks)) {
@@ -90,8 +90,10 @@ export function phaseTitle(text: string, index: number, count: number): string {
     return cooked ? `Prep & ${cooked}` : 'Prep'
   }
   if (index === count - 1 && /\b(?:serve|garnish)\b/i.test(text)) return 'Serve'
+  // "Add the quinoa to the bowl of dressing" puts the salad together; it doesn't make the dressing.
+  const intoDressing = /\b(?:to|into|with|in|over) the (?:bowl of )?dressing\b/i.test(text) && !/\b(?:whisk|stir together|shake|blend|make|combine (?:the|all))\b/i.test(firstSentence)
   for (const rule of TITLE_RULES) {
-    if (!rule.re.test(text)) continue
+    if (!rule.re.test(text) || (intoDressing && rule.title === 'Make the dressing')) continue
     const main = rule.withMain ? mainIn(text, MAINS) : null
     return main && main !== 'sauce' ? `${rule.title} ${main}` : rule.title
   }

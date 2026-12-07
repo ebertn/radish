@@ -1,7 +1,7 @@
 import type React from 'react'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { ingredientPhoto, type IsoDate, type Recipe as RecipeT, type Step, type Weekday } from '../../../shared/domain'
-import { formatAmount, scaleAmount } from '../../../shared/quantity'
+import { countedName, formatAmount, scaleAmount } from '../../../shared/quantity'
 import { ArrowUp, BookmarkIcon, CheckCircle, ChevronLeft, PencilIcon, QuestionIcon, ShareIcon, ThumbDown, ThumbUp, TimerIcon } from '../components/Icons'
 import { SnapPager } from '../components/SnapPager'
 import { toast } from '../components/Toast'
@@ -171,13 +171,17 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
                 )}
                 <tr>
                 <td className="amt">{i.amount === null ? 'to taste' : formatAmount(scaleAmount(i.amount, servings), i.unit)}</td>
-                <td className="name">{titleCase(i.name)}</td>
+                <td className="name">{titleCase(countedName(i.name, scaleAmount(i.amount, servings), i.unit))}</td>
                 </tr>
               </Fragment>
             ))}
           </tbody>
         </table>
-        <p className="measure-note">Measurements are for {plural(servings, 'serving')}.</p>
+        <p className="measure-note">
+          Measurements are for {plural(servings, 'serving')}.
+          {/* NYT's steps say "drizzle with 2 tablespoons oil" for its own yield; the list above is what to use. */}
+          {recipe.servings !== servings && ` Amounts in the steps are NYT's, for ${plural(recipe.servings, 'serving')}.`}
+        </p>
 
         <div className="directions-head">
           <h2>Directions</h2>
@@ -185,8 +189,8 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
             {plural(recipe.phases.length, 'phase')} · {plural(stepCount, 'step')}
           </span>
         </div>
-        {recipe.phases.map((p) => (
-          <section key={p.title} className="phase">
+        {recipe.phases.map((p, n) => (
+          <section key={`${n}:${p.title}`} className="phase">
             <header>
               <h3>{p.title}</h3>
               {p.minutes > 0 && <span>{minutes(p.minutes)}</span>}

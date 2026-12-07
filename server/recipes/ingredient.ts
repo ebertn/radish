@@ -93,7 +93,7 @@ const DESCRIPTORS = new Set([
   'toasted', 'roasted', 'salted', 'red', 'long', 'short', 'ribbed', 'plain', 'canned', 'organic', 'good-quality',
 ])
 const PREP_LEAD_RE =
-  /^(?:(?:very|thinly|finely|coarsely|roughly|freshly|lightly|well|loosely|firmly|packed|thickly)\s+)*(?:chopped|minced|diced|sliced|grated|shredded|crushed|crumbled|torn|julienned|cubed|halved|quartered|peeled|trimmed|toasted|beaten|softened|melted|packed|rinsed|drained|picked|smashed|squeezed|cut|zested|juiced|mashed|pureed|puréed|sifted)\b(?:\s*(?:and|or|,)\s*(?:(?:very|thinly|finely|coarsely|roughly|lightly)\s+)?(?:chopped|minced|diced|sliced|grated|shredded|crushed|peeled|trimmed|seeded|cored|halved|quartered|drained|rinsed))*\s+/i
+  /^(?:(?:very|thinly|finely|coarsely|roughly|freshly|lightly|well|loosely|firmly|packed|thickly)\s+)*(?:chopped|minced|diced|sliced|grated|shredded|crushed|crumbled|torn|julienned|cubed|halved|quartered|peeled|trimmed|toasted|beaten|softened|melted|packed|rinsed|drained|picked|smashed|squeezed|cut|zested|juiced|mashed|pureed|puréed|sifted|deveined|seeded|cored|stemmed|pitted)\b(?:\s*(?:and|or|,)?\s*(?:(?:very|thinly|finely|coarsely|roughly|lightly)\s+)?(?:chopped|minced|diced|sliced|grated|shredded|crushed|crumbled|torn|cubed|peeled|deveined|trimmed|seeded|cored|stemmed|pitted|halved|quartered|drained|rinsed|smashed))*\s+/i
 const PREP_TAIL_RE =
   /\s+(?:to taste|for serving|for garnish|for frying|for greasing|for drizzling|for the pan|as needed|if needed|optional|plus more\b.*|or more\b.*|or to taste.*)$/i
 
@@ -138,7 +138,8 @@ export function parseIngredientLine(raw: string): ParsedLine {
     const inner = parseIngredientLine(of[2]!)
     return { ...inner, prep: [of[1]!.toLowerCase(), inner.prep].filter(Boolean).join(', ') }
   }
-  s = s.replace(LEAD_RE, '').replace(ARTICLE_RE, '1 ')
+  // "Handful basil leaves" is one handful. A bare "Pinch" stays to taste: a fraction of a pinch means nothing.
+  s = s.replace(LEAD_RE, '').replace(ARTICLE_RE, '1 ').replace(/^(?=handful\s)/i, '1 ')
   const q = readQty(s)
   if (!q) return { amount: null, unit: '', ...splitName(s) }
   let amount = q.value
@@ -193,7 +194,8 @@ function splitName(text: string): { name: string; prep: string } {
   s = s.replace(/^of\s+/i, '').replace(/\s+/g, ' ').trim()
   const segments = s.split(/\s*[,;]\s*/)
   let name = segments.shift() ?? ''
-  while (segments.length && name.toLowerCase().split(/\s+/).every((w) => DESCRIPTORS.has(w))) {
+  // "fresh or frozen, unthawed corn kernels": a lead of descriptors joined by and/or is still only descriptors.
+  while (segments.length && name.toLowerCase().split(/\s+/).every((w) => DESCRIPTORS.has(w) || w === 'or' || w === 'and')) {
     name = `${name}, ${segments.shift()}`
   }
   const tail = PREP_TAIL_RE.exec(name)
