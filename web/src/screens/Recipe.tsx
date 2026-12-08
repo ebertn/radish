@@ -10,6 +10,7 @@ import { todayIso } from '../dates'
 import { minutes, money, plural, titleCase } from '../format'
 import { back, openSheet } from '../nav'
 import { useApp } from '../state'
+import { ring, unlockAudio } from '../chime'
 import { askCourseFix, askDontRecommend } from './Sheets'
 
 export function RecipeScreen({ id, weekStart, day }: { id: string; weekStart?: IsoDate; day?: Weekday }) {
@@ -266,6 +267,7 @@ function Stat({ label, value }: { label: React.ReactNode; value: string }) {
 function TimerChip({ timer }: { timer: NonNullable<Step['timer']> }) {
   const [endsAt, setEndsAt] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now())
+  const [silence, setSilence] = useState<(() => void) | null>(null)
   useEffect(() => {
     if (endsAt === null) return
     const t = setInterval(() => {
@@ -275,6 +277,11 @@ function TimerChip({ timer }: { timer: NonNullable<Step['timer']> }) {
         clearInterval(t)
         setEndsAt(null)
         navigator.vibrate?.([200, 100, 200])
+        const stop = ring()
+        setSilence(() => () => {
+          stop()
+          setSilence(null)
+        })
         toast('Timer done')
       }
     }, 250)
@@ -286,15 +293,18 @@ function TimerChip({ timer }: { timer: NonNullable<Step['timer']> }) {
   return (
     <button
       type="button"
-      className={`timer-chip${endsAt !== null ? ' running' : ''}`}
-      aria-label={endsAt !== null ? 'Stop timer' : `Start ${label} timer`}
+      className={`timer-chip${endsAt !== null || silence ? ' running' : ''}`}
+      aria-label={silence ? 'Silence timer' : endsAt !== null ? 'Stop timer' : `Start ${label} timer`}
       onClick={() => {
+        // A tap while it rings only silences it.
+        if (silence) return silence()
+        if (endsAt === null) unlockAudio()
         setNow(Date.now())
         setEndsAt(endsAt === null ? Date.now() + timer.maxMinutes * 60_000 : null)
       }}
     >
       <TimerIcon size={13} />
-      {endsAt !== null ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : label}
+      {silence ? 'Done' : endsAt !== null ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : label}
     </button>
   )
 }
