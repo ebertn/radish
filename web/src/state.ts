@@ -86,6 +86,8 @@ export interface Transient {
   planning: Record<IsoDate, boolean>
   planErrors: Record<IsoDate, string>
   synced: boolean // account state has been loaded from the server at least once (see sync.ts)
+  // The answer to "Re-plan with your new settings?", for the settings key it was asked about.
+  replan: { key: string; choice: 'replan' | 'keep' } | null
 }
 
 export interface State extends Persisted, Transient {}
@@ -126,12 +128,12 @@ function load(): Persisted {
   }
 }
 
-let state: State = { ...load(), catalog: null, stores: {}, recipes: {}, planning: {}, planErrors: {}, synced: false }
+let state: State = { ...load(), catalog: null, stores: {}, recipes: {}, planning: {}, planErrors: {}, synced: false, replan: null }
 const listeners = new Set<() => void>()
 let saveQueued = false
 
 export function getPersisted(): Persisted {
-  const { catalog: _c, stores: _s, recipes: _r, planning: _p, planErrors: _e, synced: _y, ...persisted } = state
+  const { catalog: _c, stores: _s, recipes: _r, planning: _p, planErrors: _e, synced: _y, replan: _q, ...persisted } = state
   return persisted
 }
 

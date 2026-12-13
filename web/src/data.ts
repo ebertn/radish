@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { IsoDate, PlanRequest, Recipe, RecipeId, Settings, SwapOption, Weekday } from '../../shared/domain'
 import { getCatalog, getRecipe, getStores, postPlan, postSwapOptions } from './api'
 import { daysBetween, mondayOf, todayIso } from './dates'
+import { openSheet, useNav } from './nav'
 import { getState, setState, toggleIn, useApp, type CourseFixRef, type PlanRecord, type RecipeRef, type State } from './state'
 
 // ---------- Catalog, stores, recipes ----------
@@ -44,6 +45,22 @@ export function settingsKey(s: Settings): string {
   // 'any' leaves the key as it was before Health existed, so weeks planned then aren't planned again.
   return JSON.stringify(s.health === 'any' ? { ...s, health: undefined } : s)
 }
+
+// Planned with other settings. The shopping day only moves the trip, so changing it never re-plans.
+export function isStale(record: PlanRecord, key: string): boolean {
+  const dinnersKey = (k: string) => {
+    const { shoppingDay: _, ...rest } = JSON.parse(k) as Partial<Settings>
+    return JSON.stringify(rest)
+  }
+  return record.settingsKey !== key && dinnersKey(record.settingsKey) !== dinnersKey(key)
+}
+
+// A planned week only re-plans after the household says so: "Keep my dinners" re-prices the list instead.
+export function decideReplan(choice: 'replan' | 'keep') {
+  setState((s) => ({ replan: { key: settingsKey(s.settings), choice } }))
+}
+const decided = (s: State, key: string) => (s.replan?.key === key ? s.replan.choice : null)
+const staleMode = (choice: 'replan' | 'keep'): PlanMode => (choice === 'replan' ? { kind: 'full' } : { kind: 'keepAll' })
 
 export function ownedKey(owned: string[]): string {
   return [...owned].sort().join(',')
@@ -182,10 +199,11 @@ export function useDebouncedSettingsKey(): string {
   return debounced
 }
 
-// Generates the viewed week lazily the first time it's shown, and re-plans it when it's gone stale
-// (settings changed: full re-plan; pantry changed: same dinners, re-priced list).
+// Generates the viewed week lazily the first time it's shown. A week planned with other settings waits
+// for the household's answer to the re-plan prompt; a pantry change keeps the dinners and re-prices the list.
 export function useEnsurePlan(weekStart: IsoDate, debouncedKey: string) {
   const record = useApp((s) => s.plans[weekStart])
+  const choice = useApp((s) => decided(s, debouncedKey))
   const owned = useApp((s) => ownedKey(s.owned))
   const ready = useApp(canPlan)
   const planning = useApp((s) => s.planning[weekStart] ?? false)
@@ -193,24 +211,52 @@ export function useEnsurePlan(weekStart: IsoDate, debouncedKey: string) {
   useEffect(() => {
     if (!ready || planning || failed) return
     if (settingsKey(getState().settings) !== debouncedKey) return // still settling
-    if (!record || record.settingsKey !== debouncedKey) void planWeek(weekStart, { kind: 'full' })
-    else if (record.ownedKey !== owned) void planWeek(weekStart, { kind: 'keepAll' })
-  }, [ready, planning, failed, record, owned, debouncedKey, weekStart])
+    if (!record) void planWeek(weekStart, { kind: 'full' })
+    else if (isStale(record, debouncedKey)) {
+      if (choice) void planWeek(weekStart, staleMode(choice))
+    } else if (record.ownedKey !== owned) void planWeek(weekStart, { kind: 'keepAll' })
+  }, [ready, planning, failed, record, owned, choice, debouncedKey, weekStart])
 }
 
-// Plans weeks that have never been planned, one at a time in date order, so swiping ahead finds them ready.
-// Waits while any week is planning, so the viewed week always goes first. Stale weeks still re-plan on view.
+// Plans weeks that have never been planned, then carries out the re-plan answer on the other stale weeks, one
+// at a time in date order, so swiping ahead finds them ready. Waits while any week is planning, so the viewed
+// week always goes first.
 export function useBackgroundPlans(weeks: IsoDate[], debouncedKey: string) {
   const ready = useApp(canPlan)
-  const next = useApp((s) => (Object.values(s.planning).some(Boolean) ? null : (weeks.find((w) => !s.plans[w] && s.planErrors[w] === undefined) ?? null)))
+  const next = useApp((s) => {
+    if (Object.values(s.planning).some(Boolean)) return null
+    const open = weeks.filter((w) => s.planErrors[w] === undefined)
+    const choice = decided(s, debouncedKey)
+    return open.find((w) => !s.plans[w]) ?? (choice ? open.find((w) => isStale(s.plans[w]!, debouncedKey)) : undefined) ?? null
+  })
   useEffect(() => {
     if (!ready || !next || settingsKey(getState().settings) !== debouncedKey) return
     const t = setTimeout(() => {
       const s = getState()
-      if (!s.plans[next] && !Object.values(s.planning).some(Boolean)) void planWeek(next, { kind: 'full' })
+      if (Object.values(s.planning).some(Boolean)) return
+      const record = s.plans[next]
+      const choice = decided(s, debouncedKey)
+      if (!record) void planWeek(next, { kind: 'full' })
+      else if (choice && isStale(record, debouncedKey)) void planWeek(next, staleMode(choice))
     }, 400)
     return () => clearTimeout(t)
   }, [ready, next, debouncedKey])
+}
+
+// Asks once per settings change, and not while the household is still changing them on Plan or looking at a
+// sheet or recipe. Swiping the prompt away leaves every week as it is until the settings change again.
+export function useReplanPrompt(weeks: IsoDate[], debouncedKey: string) {
+  const ready = useApp(canPlan)
+  const stale = useApp((s) => weeks.filter((w) => s.plans[w] && isStale(s.plans[w]!, debouncedKey)).length)
+  const choice = useApp((s) => decided(s, debouncedKey))
+  const busy = useNav((n) => n.tab === 'plan' || n.overlays.length > 0)
+  const asked = useRef<string | null>(null)
+  useEffect(() => {
+    if (!ready || !stale || choice || busy || asked.current === debouncedKey) return
+    if (settingsKey(getState().settings) !== debouncedKey) return
+    asked.current = debouncedKey
+    openSheet('replan', { weeks: stale })
+  }, [ready, stale, choice, busy, debouncedKey])
 }
 
 export function retryPlan(weekStart: IsoDate) {

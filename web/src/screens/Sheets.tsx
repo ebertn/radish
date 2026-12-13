@@ -4,7 +4,7 @@ import { Stepper } from '../components/Controls'
 import { CheckIcon, ChevronRight, LinkOutIcon, SearchIcon, SwapIcon, TimerIcon } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { toast } from '../components/Toast'
-import { dontRecommend, ensureStores, fixCourse, planWeek, swapOptions, toggleFavorite, useRecipe } from '../data'
+import { decideReplan, dontRecommend, ensureStores, fixCourse, planWeek, swapOptions, toggleFavorite, useRecipe } from '../data'
 import { DAY_NAMES, monthDay, todayIso } from '../dates'
 import { minutes, money, plural } from '../format'
 import { back, openSheet, push, useNav } from '../nav'
@@ -35,6 +35,7 @@ export function Sheets() {
       <CourseFixSheet />
       <SwapSheet />
       <NewWeekSheet />
+      <ReplanSheet />
       <ShoppingDaySheet />
       <StorePickerSheet />
       <LeaveOutSheet />
@@ -277,6 +278,32 @@ function NewWeekSheet() {
         </button>
         <button type="button" className="plain-btn" onClick={back}>
           Keep these dinners
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+// Settings changed after weeks were planned. Nothing re-plans until the household answers.
+function ReplanSheet() {
+  const data = useSheetData<{ weeks: number }>('replan')
+  const n = data?.weeks ?? 1
+  const answer = (choice: 'replan' | 'keep') => () => {
+    back()
+    decideReplan(choice)
+  }
+  return (
+    <Sheet id="replan" title="Re-plan with your new settings?">
+      <p className="sheet-text">
+        Your settings changed after {n === 1 ? 'a week was' : `${n} weeks were`} planned. Re-planning picks new dinners and rebuilds the grocery list. Keeping your dinners only updates the list, like
+        amounts for a different number of people.
+      </p>
+      <div className="sheet-actions">
+        <button type="button" className="dark-btn" onClick={answer('replan')}>
+          Re-plan {n === 1 ? 'the week' : `${n} weeks`}
+        </button>
+        <button type="button" className="plain-btn" onClick={answer('keep')}>
+          Keep my dinners
         </button>
       </div>
     </Sheet>

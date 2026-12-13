@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Decor } from './components/Decor'
 import { TabBar } from './components/TabBar'
 import { Toast } from './components/Toast'
-import { ensureCatalog, ensureStores, useDebouncedSettingsKey, useEnsurePlan, useBackgroundPlans } from './data'
+import { ensureCatalog, ensureStores, useDebouncedSettingsKey, useEnsurePlan, useBackgroundPlans, useReplanPrompt } from './data'
 import { defaultWeekIndex, weekStarts } from './dates'
 import { attachDrag, spring } from './gestures'
 import { back, setWeek, useNav, type Overlay } from './nav'
@@ -35,6 +35,7 @@ export function App() {
   useEffect(() => ensureStores(zip), [zip])
   useEnsurePlan(WEEKS[index]!, debouncedKey)
   useBackgroundPlans(WEEKS, debouncedKey)
+  useReplanPrompt(WEEKS, debouncedKey)
 
   const onIndex = (i: number) => setWeek(i)
 
