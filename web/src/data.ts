@@ -313,6 +313,20 @@ export function toggleChecked(weekStart: IsoDate, itemId: string) {
   setState((s) => ({ checked: { ...s.checked, [weekStart]: toggleIn(s.checked[weekStart] ?? [], itemId) } }))
 }
 
+// Moves one dinner to another night; the dinners between shift over one night each. Same groceries, so
+// nothing re-plans.
+export function moveDinner(weekStart: IsoDate, from: number, to: number) {
+  setState((s) => {
+    const record = s.plans[weekStart]
+    if (!record || from === to) return {}
+    const days = record.plan.dinners.map((d) => d.day)
+    const order = [...record.plan.dinners]
+    order.splice(to, 0, ...order.splice(from, 1))
+    const dinners = order.map((d, i) => ({ ...d, day: days[i]! }))
+    return { plans: { ...s.plans, [weekStart]: { ...record, plan: { ...record.plan, dinners } } } }
+  })
+}
+
 /** Whether a planned dinner is, or includes as a side, this recipe. */
 export const dinnerUses = (dinnerId: RecipeId, recipeId: RecipeId) => dinnerId.split('+').includes(recipeId)
 

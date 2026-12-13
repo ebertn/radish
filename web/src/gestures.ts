@@ -144,7 +144,7 @@ export function attachDrag(el: HTMLElement, opts: DragOptions): () => void {
 
 // A drag must not also count as a tap on whatever is under the finger. Listen on window in the
 // capture phase so this runs before React's delegated handlers on #root.
-function swallowNextClick(el: HTMLElement) {
+export function swallowNextClick(el: HTMLElement) {
   const stop = (e: MouseEvent) => {
     if (!el.contains(e.target as Node)) return
     e.stopPropagation()
