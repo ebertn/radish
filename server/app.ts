@@ -109,6 +109,12 @@ export function parsePlanRequest(v: unknown): PlanRequest {
       return { day: weekday(k.day, 'keep.day'), recipeId: str(k.recipeId, 'keep.recipeId') }
     })
   }
+  if (v.servings !== undefined) {
+    req.servings = arr(v.servings, 'servings').map((k) => {
+      if (!isObj(k)) return fail('servings entries must be objects')
+      return { day: weekday(k.day, 'servings.day'), servings: int(k.servings, 'servings.servings', 1, 20) }
+    })
+  }
   if (v.exclude !== undefined) req.exclude = arr(v.exclude, 'exclude').map((x) => str(x, 'exclude'))
   if (v.recent !== undefined) {
     req.recent = arr(v.recent, 'recent').map((k) => {

@@ -4,7 +4,7 @@ import { Stepper } from '../components/Controls'
 import { CheckIcon, ChevronRight, LinkOutIcon, SearchIcon, SwapIcon, TimerIcon } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { toast } from '../components/Toast'
-import { decideReplan, dontRecommend, ensureStores, fixCourse, planWeek, swapOptions, toggleFavorite, useRecipe } from '../data'
+import { decideReplan, dontRecommend, ensureStores, setNightServings, fixCourse, planWeek, swapOptions, toggleFavorite, useRecipe } from '../data'
 import { DAY_NAMES, monthDay, todayIso } from '../dates'
 import { minutes, money, plural } from '../format'
 import { back, openSheet, push, useNav } from '../nav'
@@ -55,6 +55,7 @@ function DinnerMenuSheet() {
   const dinner = useApp((s) => (data ? s.plans[data.weekStart]?.plan.dinners.find((d) => d.day === data.day) : undefined))
   const recipe = useRecipe(dinner?.recipeId ?? null)
   const favorite = useApp((s) => s.favorites.some((f) => f.recipeId === dinner?.recipeId))
+  const people = useApp((s) => s.settings.people)
   const then = (fn: () => void) => () => {
     back()
     fn()
@@ -67,6 +68,12 @@ function DinnerMenuSheet() {
             Open recipe
           </button>
           <button type="button" onClick={then(() => setTimeout(() => swapDinner(data.weekStart, dinner), 50))}>Swap for something else</button>
+          <button type="button" onClick={then(() => setTimeout(() => openSheet('servings', { id: dinner.recipeId, weekStart: data.weekStart, day: dinner.day }), 50))}>
+            <span>
+              Servings
+              <small>{plural(dinner.servings ?? people, 'serving')} {DAY_NAMES[dinner.day]}</small>
+            </span>
+          </button>
           <button type="button" disabled={!recipe} onClick={then(() => recipe && toggleFavorite(recipe))}>
             {favorite ? 'Remove from favorites' : 'Save to favorites'}
           </button>
@@ -296,7 +303,7 @@ function ReplanSheet() {
     <Sheet id="replan" title="Re-plan with your new settings?">
       <p className="sheet-text">
         Your settings changed after {n === 1 ? 'a week was' : `${n} weeks were`} planned. Re-planning picks new dinners and rebuilds the grocery list. Keeping your dinners only updates the list, like
-        amounts for a different number of people.
+        prices at a new store.
       </p>
       <div className="sheet-actions">
         <button type="button" className="dark-btn" onClick={answer('replan')}>
@@ -509,9 +516,18 @@ function PricingSheet() {
   )
 }
 
+// From a planned night, the count is that night's: its groceries re-price and the other nights stay as they are.
+// Anywhere else (favorites, history) it only rescales the recipe.
 function ServingsSheet() {
-  const data = useSheetData<{ id: string }>('servings')
-  const servings = useApp((s) => (data ? s.recipeServings[data.id] ?? s.settings.people : 1))
+  const data = useSheetData<{ id: string; weekStart?: IsoDate; day?: Weekday }>('servings')
+  const people = useApp((s) => s.settings.people)
+  const night = useApp((s) => (data?.weekStart !== undefined && data.day !== undefined ? s.plans[data.weekStart]?.plan.dinners.find((d) => d.day === data.day && d.recipeId === data.id) : undefined))
+  const servings = useApp((s) => (!data ? 1 : night ? (night.servings ?? people) : (s.recipeServings[data.id] ?? people)))
+  const set = (v: number) => {
+    if (!data) return
+    if (night && data.weekStart) setNightServings(data.weekStart, night.day, v)
+    else setState((s) => ({ recipeServings: { ...s.recipeServings, [data.id]: v } }))
+  }
   return (
     <Sheet id="servings" title="Servings">
       <div className="sheet-stepper">
@@ -520,13 +536,17 @@ function ServingsSheet() {
           min={1}
           max={12}
           label="servings"
-          onChange={(v) => data && setState((s) => ({ recipeServings: { ...s.recipeServings, [data.id]: v } }))}
+          onChange={set}
         >
           <span className="stepper-value big">{servings}</span>
         </Stepper>
         <span className="stepper-unit">{servings === 1 ? 'serving' : 'servings'}</span>
       </div>
-      <p className="sheet-text">Ingredient amounts rescale as you go.</p>
+      <p className="sheet-text">
+        {night
+          ? `Your grocery list updates for ${DAY_NAMES[night.day]}. The dinners stay as they are, and other nights still cook for ${people}.`
+          : 'Ingredient amounts rescale as you go.'}
+      </p>
     </Sheet>
   )
 }

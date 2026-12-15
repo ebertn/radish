@@ -46,10 +46,11 @@ export function settingsKey(s: Settings): string {
   return JSON.stringify(s.health === 'any' ? { ...s, health: undefined } : s)
 }
 
-// Planned with other settings. The shopping day only moves the trip, so changing it never re-plans.
+// Planned with settings that would pick other dinners. The shopping day only moves the trip and the number of
+// people only changes amounts, so changing either re-prices the list and keeps the dinners.
 export function isStale(record: PlanRecord, key: string): boolean {
   const dinnersKey = (k: string) => {
-    const { shoppingDay: _, ...rest } = JSON.parse(k) as Partial<Settings>
+    const { shoppingDay: _, people: __, ...rest } = JSON.parse(k) as Partial<Settings>
     return JSON.stringify(rest)
   }
   return record.settingsKey !== key && dinnersKey(record.settingsKey) !== dinnersKey(key)
@@ -123,11 +124,14 @@ function requestFor(s: State, weekStart: IsoDate, mode: PlanMode): { body: PlanR
   }
   if (mode.kind === 'full') removed = removed.filter((d) => s.settings.nights.includes(d))
 
+  // Each night's own servings count stays with the night, whichever dinner ends up on it.
+  const servings = (current?.dinners ?? []).flatMap((d) => (d.servings ? [{ day: d.day, servings: d.servings }] : []))
   const body: PlanRequest = {
     settings: { ...s.settings, nights: s.settings.nights.filter((d) => !removed.includes(d)) },
     weekStart,
     owned: s.owned,
     keep,
+    ...(servings.length ? { servings } : {}),
     exclude: [...new Set([...excluded, ...nearbyDinners(s.plans, weekStart), ...s.blocked.map((b) => b.recipeId)])],
     recent: recentDinners(s.plans, weekStart),
     ...(s.courseFixes.length ? { courses: s.courseFixes.map(({ recipeId, course }) => ({ recipeId, course })) } : {}),
@@ -214,7 +218,7 @@ export function useEnsurePlan(weekStart: IsoDate, debouncedKey: string) {
     if (!record) void planWeek(weekStart, { kind: 'full' })
     else if (isStale(record, debouncedKey)) {
       if (choice) void planWeek(weekStart, staleMode(choice))
-    } else if (record.ownedKey !== owned) void planWeek(weekStart, { kind: 'keepAll' })
+    } else if (record.ownedKey !== owned || record.settingsKey !== debouncedKey) void planWeek(weekStart, { kind: 'keepAll' })
   }, [ready, planning, failed, record, owned, choice, debouncedKey, weekStart])
 }
 
@@ -227,7 +231,8 @@ export function useBackgroundPlans(weeks: IsoDate[], debouncedKey: string) {
     if (Object.values(s.planning).some(Boolean)) return null
     const open = weeks.filter((w) => s.planErrors[w] === undefined)
     const choice = decided(s, debouncedKey)
-    return open.find((w) => !s.plans[w]) ?? (choice ? open.find((w) => isStale(s.plans[w]!, debouncedKey)) : undefined) ?? null
+    const reprice = open.find((w) => s.plans[w] && s.plans[w].settingsKey !== debouncedKey && !isStale(s.plans[w], debouncedKey))
+    return open.find((w) => !s.plans[w]) ?? (choice ? open.find((w) => isStale(s.plans[w]!, debouncedKey)) : undefined) ?? reprice ?? null
   })
   useEffect(() => {
     if (!ready || !next || settingsKey(getState().settings) !== debouncedKey) return
@@ -237,7 +242,8 @@ export function useBackgroundPlans(weeks: IsoDate[], debouncedKey: string) {
       const record = s.plans[next]
       const choice = decided(s, debouncedKey)
       if (!record) void planWeek(next, { kind: 'full' })
-      else if (choice && isStale(record, debouncedKey)) void planWeek(next, staleMode(choice))
+      else if (!isStale(record, debouncedKey)) void planWeek(next, { kind: 'keepAll' })
+      else if (choice) void planWeek(next, staleMode(choice))
     }, 400)
     return () => clearTimeout(t)
   }, [ready, next, debouncedKey])
@@ -313,8 +319,27 @@ export function toggleChecked(weekStart: IsoDate, itemId: string) {
   setState((s) => ({ checked: { ...s.checked, [weekStart]: toggleIn(s.checked[weekStart] ?? [], itemId) } }))
 }
 
-// Moves one dinner to another night; the dinners between shift over one night each. Same groceries, so
-// nothing re-plans.
+// Cooks one night for its own count. The dinners stay; the grocery list re-prices once the taps settle.
+const repriceTimers: Record<IsoDate, ReturnType<typeof setTimeout>> = {}
+export function setNightServings(weekStart: IsoDate, day: Weekday, servings: number) {
+  setState((s) => {
+    const record = s.plans[weekStart]
+    if (!record) return {}
+    const dinners = record.plan.dinners.map((d) => {
+      if (d.day !== day) return d
+      const { servings: _, ...rest } = d
+      return servings === s.settings.people ? rest : { ...rest, servings }
+    })
+    return { plans: { ...s.plans, [weekStart]: { ...record, plan: { ...record.plan, dinners } } } }
+  })
+  // A plan already on its way back was asked for without this count: drop it, the re-price below replaces it.
+  sequence[weekStart] = (sequence[weekStart] ?? 0) + 1
+  clearTimeout(repriceTimers[weekStart])
+  repriceTimers[weekStart] = setTimeout(() => void planWeek(weekStart, { kind: 'keepAll' }), 500)
+}
+
+// Moves one dinner to another night; the dinners between shift over one night each. Each takes its servings
+// count along, so the groceries are the same and nothing re-plans.
 export function moveDinner(weekStart: IsoDate, from: number, to: number) {
   setState((s) => {
     const record = s.plans[weekStart]

@@ -15,7 +15,11 @@ import { askCourseFix, askDontRecommend } from './Sheets'
 
 export function RecipeScreen({ id, weekStart, day }: { id: string; weekStart?: IsoDate; day?: Weekday }) {
   const recipe = useRecipe(id)
-  const servings = useApp((s) => s.recipeServings[id] ?? s.settings.people)
+  // Opened from a planned night, the recipe cooks for that night's count, the one its groceries were bought for.
+  const servings = useApp((s) => {
+    const night = weekStart !== undefined && day !== undefined ? s.plans[weekStart]?.plan.dinners.find((d) => d.day === day && d.recipeId === id) : undefined
+    return night ? (night.servings ?? s.settings.people) : (s.recipeServings[id] ?? s.settings.people)
+  })
   useEffect(ensureCatalog, [])
 
   return (
@@ -120,7 +124,7 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
               {thumbs.down}
             </span>
           </div>
-          <button type="button" className="serv-pill" onClick={() => openSheet('servings', { id: recipe.id })}>
+          <button type="button" className="serv-pill" onClick={() => openSheet('servings', { id: recipe.id, weekStart, day })}>
             <b>{servings}</b> serv. <PencilIcon size={15} />
           </button>
         </div>

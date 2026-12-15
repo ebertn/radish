@@ -225,6 +225,7 @@ export interface PlannedDinner {
   // NYT's calories per serving, main and sides together; null when NYT doesn't publish them.
   // Absent on weeks planned before it existed.
   calories?: number | null
+  servings?: number // this night cooks for this many instead of settings.people; absent when it follows people
 }
 
 export interface ListLine {
@@ -263,6 +264,7 @@ export interface PlanRequest {
   weekStart: IsoDate
   owned: ItemId[] // staples ticked off in Kitchen
   keep?: { day: Weekday; recipeId: RecipeId }[] // dinners to hold fixed (swap keeps the rest)
+  servings?: { day: Weekday; servings: number }[] // nights that cook for a different count than settings.people
   exclude?: RecipeId[] // never pick these (swap excludes the one being replaced)
   recent?: { recipeId: RecipeId; weeksAway: number }[] // dinners planned in the weeks around this one, to avoid echoing
   courses?: CourseFix[] // recipes this household files differently from NYT

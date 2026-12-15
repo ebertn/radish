@@ -164,7 +164,7 @@ function DinnerRow({ weekStart, dinner: d, day }: { weekStart: IsoDate; dinner: 
               {thumbs?.down ?? 0}
             </span>
           </div>
-          <div className="dinner-cuisine">{[calories ? `${calories.toLocaleString()} cal` : '', d.cuisine].filter(Boolean).join(' · ') || '\u00a0'}</div>
+          <div className="dinner-cuisine">{[d.servings ? `Serves ${d.servings}` : '', calories ? `${calories.toLocaleString()} cal` : '', d.cuisine].filter(Boolean).join(' · ') || '\u00a0'}</div>
         </div>
         <button
           type="button"

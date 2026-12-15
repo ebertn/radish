@@ -601,7 +601,7 @@ export function planWeek(input: PlanInput): WeekPlan {
     const p = slotRecipe(bestPlan, s)
     if (p) chosen.push({ day, p })
   })
-  return buildPlan(chosen.map(({ day, p }) => ({ day, recipe: p.recipe })), { weekStart, storeId, people, owned, catalog, prices })
+  return buildPlan(chosen.map(({ day, p }) => ({ day, recipe: p.recipe, servings: nightServings(input.request, day) })), { weekStart, storeId, people, owned, catalog, prices })
 }
 
 // ---------- Swap options ----------
@@ -651,11 +651,12 @@ export function swapOptions(input: PlanInput, day: Weekday, replacing: RecipeId)
   }
 
   const ctx = { weekStart: w.weekStart, storeId: input.storeId, people: w.people, owned: w.owned, catalog: input.catalog, prices: input.prices }
-  const kept = [...w.keptPrepared].map(([d, p]) => ({ day: d, recipe: p.recipe }))
-  const base = buildPlan(old ? [...kept, { day, recipe: old }] : kept, ctx)
+  const kept = [...w.keptPrepared].map(([d, p]) => ({ day: d, recipe: p.recipe, servings: nightServings(input.request, d) }))
+  const here = nightServings(input.request, day)
+  const base = buildPlan(old ? [...kept, { day, recipe: old, servings: here }] : kept, ctx)
   const baseLines = new Set(base.list.map((l) => l.itemId))
   const option = (kind: SwapOption['kind'], recipe: PlanRecipe): SwapOption => {
-    const next = buildPlan([...kept, { day, recipe }], ctx)
+    const next = buildPlan([...kept, { day, recipe, servings: here }], ctx)
     const nextLines = new Set(next.list.map((l) => l.itemId))
     return {
       kind,
@@ -674,6 +675,9 @@ export function swapOptions(input: PlanInput, day: Weekday, replacing: RecipeId)
   return [...fit.map((r) => option('fit', r.p.recipe)), ...different.map((r) => option('different', r.p.recipe))]
 }
 
+// A night's own servings count, when the household set one for it; whichever dinner lands there cooks for it.
+const nightServings = (request: PlanRequest, day: Weekday) => request.servings?.find((k) => k.day === day)?.servings
+
 function packagesFor(qty: number, packageSize: number): number {
   // Anything referenced (even "to taste") needs one package on the list.
   return Math.max(1, Math.ceil(qty / packageSize - 1e-9))
@@ -689,8 +693,9 @@ interface BuildContext {
 }
 
 // Turns chosen dinners into the list, totals, per-serving costs, leftovers, and reuse.
-export function buildPlan(chosen: { day: Weekday; recipe: PlanRecipe }[], ctx: BuildContext): WeekPlan {
+export function buildPlan(chosen: { day: Weekday; recipe: PlanRecipe; servings?: number }[], ctx: BuildContext): WeekPlan {
   const { weekStart, storeId, people, owned, catalog, prices } = ctx
+  const servingsFor = new Map(chosen.map(({ recipe, servings }) => [recipe.id, servings ?? people]))
   // itemId -> recipeId -> week quantity
   const use = new Map<ItemId, Map<RecipeId, number>>()
   for (const { recipe } of chosen) {
@@ -698,7 +703,7 @@ export function buildPlan(chosen: { day: Weekday; recipe: PlanRecipe }[], ctx: B
       if (!ing.itemId || !catalog.has(ing.itemId)) continue
       let m = use.get(ing.itemId)
       if (!m) use.set(ing.itemId, (m = new Map()))
-      m.set(recipe.id, (m.get(recipe.id) ?? 0) + ing.qtyPerServing * people)
+      m.set(recipe.id, (m.get(recipe.id) ?? 0) + ing.qtyPerServing * servingsFor.get(recipe.id)!)
     }
   }
 
@@ -750,7 +755,7 @@ export function buildPlan(chosen: { day: Weekday; recipe: PlanRecipe }[], ctx: B
   reuse.sort((a, b) => b.recipeIds.length - a.recipeIds.length || a.itemId.localeCompare(b.itemId))
 
   const dinners: PlannedDinner[] = chosen
-    .map(({ day, recipe }) => ({
+    .map(({ day, recipe, servings }) => ({
       day,
       recipeId: recipe.id,
       title: recipe.title,
@@ -758,8 +763,9 @@ export function buildPlan(chosen: { day: Weekday; recipe: PlanRecipe }[], ctx: B
       cuisine: recipe.cuisine,
       totalMinutes: recipe.totalMinutes,
       sides: recipe.sides,
-      costPerServing: Math.round((recipeCost.get(recipe.id) ?? 0) / people) as Cents,
+      costPerServing: Math.round((recipeCost.get(recipe.id) ?? 0) / servingsFor.get(recipe.id)!) as Cents,
       calories: recipe.macros?.calories ?? null,
+      ...(servings !== undefined && servings !== people ? { servings } : {}),
     }))
     .sort((a, b) => a.day - b.day)
 

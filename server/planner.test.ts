@@ -337,6 +337,24 @@ describe('planWeek', () => {
   })
 })
 
+describe('servings per night', () => {
+  it('buys and prices a night for its own count while the other nights follow people', () => {
+    const items = [item('rice'), item('beans')] // 100 g packages at $5
+    const rs = [recipe('mon', { rice: 40 }), recipe('tue', { beans: 40 })]
+    const plan = run(items, rs, {
+      settings: settings({ people: 2 }),
+      keep: [{ day: 0, recipeId: 'mon' }, { day: 1, recipeId: 'tue' }],
+      servings: [{ day: 0, servings: 3 }],
+    })
+    // Monday: 3 × 40 g = 120 g, two packages. Tuesday: 2 × 40 g = 80 g, one.
+    expect(plan.list.map((l) => [l.itemId, l.packages])).toEqual([['beans', 1], ['rice', 2]])
+    const [mon, tue] = plan.dinners
+    expect(mon).toMatchObject({ day: 0, servings: 3, costPerServing: 200 }) // $5 × 1.2 packages' worth ÷ 3
+    expect(tue!.servings).toBeUndefined()
+    expect(tue!.costPerServing).toBe(200)
+  })
+})
+
 describe('swapOptions', () => {
   // Mon and Tue are kept and buy rice, chicken and lemon; Wed's current dinner uses only those, so a fit swap can too.
   const items = [item('rice'), item('chicken', { aisle: 'Meat & seafood', diet: 'meat' }), ...['beans', 'corn', 'tortillas', 'cotija', 'lentils', 'ghee', 'spinach', 'naan', 'lemon'].map((id) => item(id))]
