@@ -1,7 +1,7 @@
 import type React from 'react'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { ingredientPhoto, type IsoDate, type Recipe as RecipeT, type Step, type Weekday } from '../../../shared/domain'
-import { countedName, formatAmount, scaleAmount } from '../../../shared/quantity'
+import { formatIngredient, scaleAmount } from '../../../shared/quantity'
 import { ArrowUp, BookmarkIcon, CheckCircle, ChevronLeft, PencilIcon, QuestionIcon, ShareIcon, ThumbDown, ThumbUp, TimerIcon } from '../components/Icons'
 import { SnapPager } from '../components/SnapPager'
 import { toast } from '../components/Toast'
@@ -167,19 +167,22 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
         </div>
         <table className="ing-table">
           <tbody>
-            {recipe.ingredients.map((i, n) => (
-              <Fragment key={`${i.part ?? ''}|${i.raw}`}>
-                {sides.length > 0 && i.part !== recipe.ingredients[n - 1]?.part && (
-                  <tr className="ing-part">
-                    <th colSpan={2}>{i.part}</th>
+            {recipe.ingredients.map((i, n) => {
+              const [amount, name] = formatIngredient(i.name, scaleAmount(i.amount, servings), i.unit)
+              return (
+                <Fragment key={`${i.part ?? ''}|${i.raw}`}>
+                  {sides.length > 0 && i.part !== recipe.ingredients[n - 1]?.part && (
+                    <tr className="ing-part">
+                      <th colSpan={2}>{i.part}</th>
+                    </tr>
+                  )}
+                  <tr>
+                    <td className="amt">{i.amount === null ? 'to taste' : amount}</td>
+                    <td className="name">{titleCase(name)}</td>
                   </tr>
-                )}
-                <tr>
-                <td className="amt">{i.amount === null ? 'to taste' : formatAmount(scaleAmount(i.amount, servings), i.unit)}</td>
-                <td className="name">{titleCase(countedName(i.name, scaleAmount(i.amount, servings), i.unit))}</td>
-                </tr>
-              </Fragment>
-            ))}
+                </Fragment>
+              )
+            })}
           </tbody>
         </table>
         <p className="measure-note">
