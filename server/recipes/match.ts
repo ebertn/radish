@@ -121,7 +121,12 @@ export function toBaseQty(item: CatalogItem, amount: number | null, unit: string
     if (unit === 'can') return { qty: q * CAN_G, fallback: false }
     if (unit === 'stick') return { qty: q * STICK_G, fallback: false }
     if (unit === 'package' || unit === 'bag' || unit === 'box') return { qty: q * item.packageSize, fallback: false }
-    if (item.gPerCount !== undefined) return { qty: q * item.gPerCount * (PART_OF_COUNT[unit] ?? 1), fallback: false }
+    if (item.gPerCount !== undefined) {
+      // A slice of bacon, ham, cheese, or sandwich bread is one piece: gPerCount already weighs one slice.
+      // A slice of a lemon, onion, or loaf is a part of one.
+      const onePiece = (unit === 'slice' || unit === 'strip') && item.aisle !== 'Produce' && item.gPerCount < 100
+      return { qty: q * item.gPerCount * (onePiece ? 1 : (PART_OF_COUNT[unit] ?? 1)), fallback: false }
+    }
     return { qty: q * Math.min(item.packageSize, DEFAULT_G_PER_COUNT), fallback: true }
   }
   if (item.unit === 'ml') {

@@ -123,6 +123,9 @@ describe('matching and base units', () => {
     expect(can.qtyPerServing).toBeCloseTo(106.31, 1)
     // A bunch of a counted item is one count.
     expect(normalizeLine('1 bunch cilantro', 4, matcher).ingredient.qtyPerServing).toBe(0.25)
+    // A slice of bacon is one 25 g strip; a slice of lemon is a part of one lemon.
+    expect(normalizeLine('4 slices bacon', 4, matcher).ingredient.qtyPerServing).toBe(25)
+    expect(normalizeLine('4 slices lemon', 4, matcher).ingredient.qtyPerServing).toBeCloseTo(0.1)
     // Unquantified lines cost nothing.
     expect(normalizeLine('Kosher salt and black pepper', 4, matcher).ingredient).toMatchObject({
       itemId: 'kosher-salt',
