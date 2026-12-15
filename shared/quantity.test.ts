@@ -15,6 +15,7 @@ describe('formatAmount', () => {
     expect(formatAmount(0.3, 'oz')).toBe('¼ oz')
     expect(formatAmount(0.2, 'lb')).toBe('3¼ oz')
     expect(formatAmount(0.25, 'lb')).toBe('4 oz')
+    expect(formatAmount(0.995, 'lb')).toBe('1 lb')
     expect(formatAmount(1.5, 'lb')).toBe('1½ lb')
     expect(formatAmount(1.125, 'lb')).toBe('1⅛ lb')
   })

@@ -26,6 +26,7 @@ export interface PlanRecord {
   plan: WeekPlan
   settingsKey: string // settings the plan was built with
   ownedKey: string // pantry the list was priced against
+  listVersion?: number // LIST_VERSION the list was built with; absent on lists from before it existed
 }
 
 export interface FreezerItem {

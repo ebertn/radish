@@ -85,7 +85,7 @@ function TripCard({ weekStart }: { weekStart: IsoDate }) {
 }
 
 export function listText(weekStart: IsoDate, list: ListLine[], storeName: string): string {
-  const lines = list.map((l) => `• ${l.name} — ${l.packages}× ${l.packageLabel} (${money(l.price)})`)
+  const lines = list.map((l) => `• ${l.name} — ${l.packages}× ${l.packageLabel} (${money(l.price)})${l.need ? `, or just ${l.need.label} from the counter` : ''}`)
   return `Radish grocery list · ${rangeLabel(weekStart)}${storeName ? ` · ${storeName}` : ''}\n${lines.join('\n')}`
 }
 
@@ -205,6 +205,11 @@ function ShoppingList({ weekStart }: { weekStart: IsoDate }) {
                         <div className="row-sub">
                           {l.packages}× {l.packageLabel}
                         </div>
+                        {l.need && (
+                          <div className="row-sub row-need">
+                            Only need {l.need.label} · about {money(l.need.price)}
+                          </div>
+                        )}
                       </div>
                       <div className="row-price">{money(l.price)}</div>
                     </button>

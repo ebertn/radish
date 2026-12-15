@@ -337,6 +337,31 @@ describe('planWeek', () => {
   })
 })
 
+describe('grocery list', () => {
+  it('says how much a counter or loose bin needs to sell when the package is more than the week uses', () => {
+    const sausage = item('sausage', { aisle: 'Meat & seafood', diet: 'meat', packageSize: 539, packageLabel: '19 oz (5 links)', basePrice: 6_49, gPerCount: 108 })
+    const onion = item('onion', { name: 'Yellow onions', aisle: 'Produce', packageSize: 1361, packageLabel: '3 lb bag', basePrice: 4_00, gPerCount: 225 })
+    const tofu = item('extra-firm-tofu', { aisle: 'Produce', packageSize: 397, packageLabel: '14 oz' })
+    const spinach = item('spinach', { aisle: 'Produce', packageSize: 142, packageLabel: '5 oz' })
+    const cabbage = item('cabbage', { aisle: 'Produce', packageSize: 1361, packageLabel: '1 head (3 lb)' })
+    const rs = [recipe('a', { sausage: 113, onion: 100, 'extra-firm-tofu': 50, spinach: 10, cabbage: 100 }, { diet: 'meat' })]
+    const plan = run([sausage, onion, tofu, spinach, cabbage], rs, { settings: settings({ people: 4, nights: [0] }) })
+    const need = Object.fromEntries(plan.list.map((l) => [l.itemId, l.need]))
+    // 4 × 113 g = 452 g of a 539 g pack: a pound, about four 108 g links, worth $6.49 × 452 / 539.
+    expect(need.sausage).toEqual({ label: '1 lb (4 links)', price: 5_44 })
+    // 400 g of a 3 lb bag: 14 oz, about two 225 g onions, worth $4 × 400 / 1361.
+    expect(need.onion).toEqual({ label: '14 oz (2 yellow onions)', price: 1_18 })
+    // Sealed packages, and a head nobody sells part of, buy the package.
+    expect([need['extra-firm-tofu'], need.spinach, need.cabbage]).toEqual([undefined, undefined, undefined])
+  })
+
+  it('leaves out the counter amount when the package is about what the week uses', () => {
+    const sausage = item('sausage', { aisle: 'Meat & seafood', diet: 'meat', packageSize: 539, packageLabel: '19 oz (5 links)', gPerCount: 108 })
+    const plan = run([sausage], [recipe('a', { sausage: 130 }, { diet: 'meat' })], { settings: settings({ people: 4, nights: [0] }) })
+    expect(plan.list[0]!.need).toBeUndefined()
+  })
+})
+
 describe('servings per night', () => {
   it('buys and prices a night for its own count while the other nights follow people', () => {
     const items = [item('rice'), item('beans')] // 100 g packages at $5

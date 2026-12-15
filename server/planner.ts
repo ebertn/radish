@@ -3,6 +3,7 @@
 
 import { fitsHealth, HEALTH, nutritionPoints, proteinKinds, weekTargets } from '../shared/health.ts'
 import { plateOf } from '../shared/plate.ts'
+import { countedName, formatAmount } from '../shared/quantity.ts'
 import { BASICS } from './basics.ts'
 import type {
   Aisle,
@@ -678,6 +679,27 @@ export function swapOptions(input: PlanInput, day: Weekday, replacing: RecipeId)
 // A night's own servings count, when the household set one for it; whichever dinner lands there cooks for it.
 const nightServings = (request: PlanRequest, day: Weekday) => request.servings?.find((k) => k.day === day)?.servings
 
+// Counters and loose bins sell any amount: the butcher and fish counters, and produce priced by the pound.
+// Some produce-aisle items come sealed (tofu, clamshells of greens, a pint of cherry tomatoes), and nobody
+// sells part of a head, bunch, or squash.
+const SEALED_PRODUCE = new Set(['extra-firm-tofu', 'silken-tofu', 'tempeh', 'curry-leaves', 'spinach', 'arugula', 'mixed-greens', 'cherry-tomatoes', 'bean-sprouts', 'radish', 'shiitake-mushrooms', 'thai-chile'])
+const soldLoose = (item: CatalogItem) =>
+  item.unit === 'g' &&
+  (item.aisle === 'Meat & seafood' || (item.aisle === 'Produce' && !SEALED_PRODUCE.has(item.id) && !/head|bunch|squash/.test(item.packageLabel)))
+
+// "1 lb (4 links)" or "12 oz (2 yellow onions)": the weight to ask for, plus a piece count when we know
+// what one piece weighs and what to call it.
+function needLabel(item: CatalogItem, grams: number): string {
+  const weight = formatAmount(grams / 453.592, 'lb')
+  if (!item.gPerCount) return weight
+  // Round up unless it's barely over: 4.2 links is 4, 4.5 is 5.
+  const n = Math.max(1, Math.ceil(grams / item.gPerCount - 0.25))
+  const packaged = item.packageLabel.match(/\(\d+ (\w+)\)/)?.[1]
+  if (packaged) return `${weight} (${n} ${n === 1 ? packaged.replace(/s$/, '') : packaged})`
+  // Produce counts only for things you pick one by one (onions, potatoes), not ginger or a pile of sprouts.
+  return item.aisle === 'Produce' && /s$/.test(item.name) && n <= 12 ? `${weight} (${n} ${countedName(item.name.toLowerCase(), n, '')})` : weight
+}
+
 function packagesFor(qty: number, packageSize: number): number {
   // Anything referenced (even "to taste") needs one package on the list.
   return Math.max(1, Math.ceil(qty / packageSize - 1e-9))
@@ -734,6 +756,9 @@ export function buildPlan(chosen: { day: Weekday; recipe: PlanRecipe; servings?:
       price,
       source: quote?.source ?? 'estimate',
       usedBy,
+      ...(soldLoose(item) && packages - qty / item.packageSize >= LEFTOVER_MIN_FRACTION - 1e-9
+        ? { need: { label: needLabel(item, qty), price: Math.round((unit * qty) / item.packageSize) } }
+        : {}),
     })
     if (!item.staple) {
       const left = packages - qty / item.packageSize

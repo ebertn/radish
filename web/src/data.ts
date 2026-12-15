@@ -61,6 +61,11 @@ export function decideReplan(choice: 'replan' | 'keep') {
   setState((s) => ({ replan: { key: settingsKey(s.settings), choice } }))
 }
 const decided = (s: State, key: string) => (s.replan?.key === key ? s.replan.choice : null)
+// Bump when the grocery list gains a field or the recipe data under it changes: saved weeks then re-price
+// once, keeping their dinners.
+export const LIST_VERSION = 2
+const oldList = (record: PlanRecord) => (record.listVersion ?? 1) < LIST_VERSION
+
 const staleMode = (choice: 'replan' | 'keep'): PlanMode => (choice === 'replan' ? { kind: 'full' } : { kind: 'keepAll' })
 
 export function ownedKey(owned: string[]): string {
@@ -170,7 +175,7 @@ export async function planWeek(weekStart: IsoDate, mode: PlanMode): Promise<void
       setState((st) => ({ planning: { ...st.planning, [weekStart]: false } }))
       return
     }
-    const record: PlanRecord = { plan, settingsKey: settingsKey(s.settings), ownedKey: ownedKey(s.owned) }
+    const record: PlanRecord = { plan, settingsKey: settingsKey(s.settings), ownedKey: ownedKey(s.owned), listVersion: LIST_VERSION }
     setState((st) => {
       const planErrors = { ...st.planErrors }
       delete planErrors[weekStart]
@@ -218,7 +223,7 @@ export function useEnsurePlan(weekStart: IsoDate, debouncedKey: string) {
     if (!record) void planWeek(weekStart, { kind: 'full' })
     else if (isStale(record, debouncedKey)) {
       if (choice) void planWeek(weekStart, staleMode(choice))
-    } else if (record.ownedKey !== owned || record.settingsKey !== debouncedKey) void planWeek(weekStart, { kind: 'keepAll' })
+    } else if (record.ownedKey !== owned || record.settingsKey !== debouncedKey || oldList(record)) void planWeek(weekStart, { kind: 'keepAll' })
   }, [ready, planning, failed, record, owned, choice, debouncedKey, weekStart])
 }
 
@@ -231,7 +236,7 @@ export function useBackgroundPlans(weeks: IsoDate[], debouncedKey: string) {
     if (Object.values(s.planning).some(Boolean)) return null
     const open = weeks.filter((w) => s.planErrors[w] === undefined)
     const choice = decided(s, debouncedKey)
-    const reprice = open.find((w) => s.plans[w] && s.plans[w].settingsKey !== debouncedKey && !isStale(s.plans[w], debouncedKey))
+    const reprice = open.find((w) => s.plans[w] && (s.plans[w].settingsKey !== debouncedKey || oldList(s.plans[w])) && !isStale(s.plans[w], debouncedKey))
     return open.find((w) => !s.plans[w]) ?? (choice ? open.find((w) => isStale(s.plans[w]!, debouncedKey)) : undefined) ?? reprice ?? null
   })
   useEffect(() => {

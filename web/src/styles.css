@@ -1357,6 +1357,9 @@ img {
   line-height: 18px;
   color: var(--soft);
 }
+.row-need {
+  margin-top: 2px;
+}
 .row-price {
   flex: none;
   align-self: flex-start;

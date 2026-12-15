@@ -237,6 +237,9 @@ export interface ListLine {
   price: Cents // packages × unit price
   source: PriceSource
   usedBy: RecipeId[]
+  // Items a counter or loose bin sells in any amount: what the week's dinners actually use, and what that
+  // much costs. Absent when the packages are about what's needed, or when it only comes packaged.
+  need?: { label: string; price: Cents }
 }
 
 export interface Leftover {

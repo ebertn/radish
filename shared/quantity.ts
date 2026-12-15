@@ -77,7 +77,8 @@ export function formatAmount(amount: number | null, unit: string): string {
   if (unit === 'tbsp') return formatTbsp(amount)
   if (unit === 'tsp') return formatTsp(amount)
   // Under a pound reads in ounces ("3 oz", not "0.2 lb"); ounces round to quarters.
-  if (unit === 'lb' && amount < 1) return formatAmount(amount * 16, 'oz')
+  // Ounces that would round up to 16 read "1 lb" instead.
+  if (unit === 'lb' && amount * 16 < 15.875) return formatAmount(amount * 16, 'oz')
   if (unit === 'oz') return amount < 16 ? `${vulgar(amount, QUARTERS)[0]} oz` : `${Math.round(amount)} oz`
   if (unit === 'lb') return `${vulgar(amount, EIGHTHS)[0]} lb`
   const decimals = DECIMAL_UNITS[unit]
