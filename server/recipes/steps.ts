@@ -59,7 +59,7 @@ const TITLE_RULES: { re: RegExp; title: string; withMain?: boolean }[] = [
   { re: /\broast\b|\binto the oven\b|\bto the oven\b|\bbake\b|\bbroil/i, title: 'Roast', withMain: true },
   { re: /\bgrill\b/i, title: 'Grill', withMain: true },
   { re: /\b(?:simmer|braise|stew)\b/i, title: 'Simmer', withMain: true },
-  { re: /\b(?:stir-fry|stir-fried|wok|fry|sauté|saute|cook)\b/i, title: 'Cook', withMain: true },
+  { re: /\b(?:stir-fry|stir-fried|wok|fry|sauté|saute|(?<!\bready to )cook)\b/i, title: 'Cook', withMain: true },
   { re: /\b(?:assemble|layer|fill|top with|divide|spoon|arrange|toss)\b/i, title: 'Assemble' },
   { re: /\b(?:serve|garnish)\b/i, title: 'Serve' },
 ]
@@ -84,20 +84,31 @@ export function phaseTitle(text: string, index: number, count: number): string {
   // The opening step and pure knife work are prep, with the grain started in it when there is one.
   const knife = /^(?:\S+\s+)?(?:(?:finely|thinly|coarsely|roughly)\s+)?(?:rinse|chop|slice|dice|mince|peel|trim|pat|cut|halve|grate|combine|season|heat the oven|preheat)/i
   const cooks = TITLE_RULES.slice(0, 8).some((r) => r.re.test(text))
-  const opener = index === 0 && (knife.test(firstSentence) || !cooks || /\b(?:boil|simmer)\b/i.test(text) && mainIn(text, GRAINS))
+  // An opening step that also does 10 minutes or more of the cooking is named for the cooking.
+  const heat = TITLE_RULES.slice(3, 8)
+  const longCook = heat.some((r) => r.re.test(text)) && splitSentences(text).some((x) => (extractTimer(x)?.maxMinutes ?? 0) >= 10)
+  const opener = index === 0 && ((!longCook && (knife.test(firstSentence) || !cooks)) || (/\b(?:boil|simmer)\b/i.test(text) && mainIn(text, GRAINS)))
   if (opener || (knife.test(firstSentence) && !cooks)) {
     const cooked = /\b(?:boil|simmer|cook)\b/i.test(text) ? mainIn(text, GRAINS) : null
     return cooked ? `Prep & ${cooked}` : 'Prep'
   }
-  if (index === count - 1 && /\b(?:serve|garnish)\b/i.test(text)) return 'Serve'
+  if (index > 0 && index === count - 1 && /\b(?:serve|garnish)\b/i.test(text)) return 'Serve'
   // "Add the quinoa to the bowl of dressing" puts the salad together; it doesn't make the dressing.
+  if (index === 0 && longCook) {
+    const rule = heat.find((r) => r.re.test(text))!
+    const main = mainIn(text, MAINS)
+    return main && main !== 'sauce' ? `${rule.title} ${main}` : rule.title
+  }
   const intoDressing = /\b(?:to|into|with|in|over) the (?:bowl of )?dressing\b/i.test(text) && !/\b(?:whisk|stir together|shake|blend|make|combine (?:the|all))\b/i.test(firstSentence)
   for (const rule of TITLE_RULES) {
     if (!rule.re.test(text) || (intoDressing && rule.title === 'Make the dressing')) continue
     const main = rule.withMain ? mainIn(text, MAINS) : null
     return main && main !== 'sauce' ? `${rule.title} ${main}` : rule.title
   }
-  return index === count - 1 ? 'Finish' : 'Cook'
+  if (index === count - 1) return 'Finish'
+  // Setting out a breading station or coating tofu on a plate: bowls and plates, no heat.
+  const atTheCounter = /\b(?:bowls?|plates?|dish)\b/i.test(text) && !/\b(?:heat|preheat|fryer|oven|skillet|pan|pot|wok|boil|simmer|broth|stock|grill|cook(?:ed|ing)?|serv(?:e|ing))\b/i.test(text.replace(/\bready to cook\b/gi, ''))
+  return atTheCounter ? 'Prep' : 'Cook'
 }
 
 const STEP_FLOOR_MINUTES = 1

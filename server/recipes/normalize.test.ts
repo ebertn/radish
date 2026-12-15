@@ -4,7 +4,7 @@ import { parseIngredientLine, parseServings } from './ingredient.ts'
 import { buildMatcher, NOTHING } from './match.ts'
 import { normalizeLine } from './normalize.ts'
 import { plateOf, PORTION } from '../../shared/plate.ts'
-import { extractTimer, splitSentences, toStep } from './steps.ts'
+import { extractTimer, phaseTitle, splitSentences, toStep } from './steps.ts'
 
 describe('parseIngredientLine', () => {
   it('multiplies a parenthetical package size by the count and drops the container', () => {
@@ -88,6 +88,16 @@ describe('matching and base units', () => {
     expect(matcher.match('ice water')).toBe(NOTHING)
   })
 
+  it('buys crushed red pepper as flakes, not a bell pepper', () => {
+    const line = parseIngredientLine('½ teaspoon crushed red pepper')
+    expect(line.name).toBe('crushed red pepper')
+    expect(matcher.match(line.name)).toMatchObject({ id: 'red-pepper-flakes' })
+  })
+
+  it('counts a package sized as a range as one of the smallest, so the list buys one', () => {
+    expect(parseIngredientLine('1 (14 to 16-ounce) block extra-firm tofu')).toMatchObject({ amount: 14, unit: 'oz' })
+  })
+
   it('matches a main protein with an extra word inside the phrase ("pork rib chops")', () => {
     expect(matcher.match('bone-in pork rib chops')).toMatchObject({ id: 'pork-chops' })
   })
@@ -129,6 +139,15 @@ describe('steps', () => {
     expect(extractTimer('Roast for 1 hour.')).toEqual({ minMinutes: 60, maxMinutes: 60 })
     expect(extractTimer('Braise until tender, 1 to 1½ hours.')).toEqual({ minMinutes: 60, maxMinutes: 90 })
     expect(extractTimer('Cut into 1/2-inch pieces.')).toBeNull()
+  })
+
+  it('titles a breading station as prep and a one-step sheet-pan roast as the roast', () => {
+    const bread = 'Place the flour in a shallow bowl. Crack the eggs into a second bowl. Dip the chicken in each, then place on a plate until ready to cook.'
+    expect(phaseTitle(bread, 2, 6)).toBe('Prep')
+    const roast = 'Heat the oven to 425 degrees. On a sheet pan, toss the broccoli with the oil. Roast until golden, 20 to 25 minutes.'
+    expect(phaseTitle(roast, 0, 2)).toBe('Roast broccoli')
+    // Short knife work up front is still prep.
+    expect(phaseTitle('Heat the oven to 400 degrees. Line a baking sheet with parchment.', 0, 3)).toBe('Prep')
   })
 
   it('splits sentences without breaking on fractions, ranges or abbreviations', () => {

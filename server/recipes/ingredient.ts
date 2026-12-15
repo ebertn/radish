@@ -152,7 +152,8 @@ export function parseIngredientLine(raw: string): ParsedLine {
     // "1 (15-ounce) can": the package size times the count, then drop the container word.
     const lo = parseNumber(size[1]!)
     const def = SPELLING.get(size[3]!.toLowerCase().replace(/\.$/, '').replace('fl. oz', 'fl oz'))!
-    amount *= (size[2] ? (lo + parseNumber(size[2])) / 2 : lo) * def.factor
+    // "1 (14 to 16-ounce) block" is one block of whatever size the store has, so count the smallest.
+    amount *= lo * def.factor
     unit = def.unit
     rest = rest.slice(size[0].length).replace(CONTAINER_RE, '')
   } else {
@@ -204,7 +205,8 @@ function splitName(text: string): { name: string; prep: string } {
     name = name.slice(0, tail.index)
   }
   const lead = PREP_LEAD_RE.exec(name)
-  if (lead && lead[0].length < name.length) {
+  // "Crushed red pepper" is a jar of flakes, not a red bell pepper someone crushed.
+  if (lead && lead[0].length < name.length && !/^crushed red peppers?\b/i.test(name)) {
     prep.unshift(lead[0].trim())
     name = name.slice(lead[0].length)
   }

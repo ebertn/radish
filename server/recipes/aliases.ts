@@ -6,6 +6,8 @@ export const ALIASES: Record<string, ItemId | null> = {
   // Jarred, not the fresh herb or fruit
   pesto: 'basil-pesto',
   'preserved lemon brine': 'preserved-lemons',
+  // "Garlic or onion powder": the first choice, not the longer phrase
+  'garlic or onion powder': 'garlic-powder',
   // Nothing to buy
   water: null,
   'ice water': null,
