@@ -552,7 +552,7 @@ function ServingsSheet() {
 }
 
 function PrintSheet() {
-  const data = useSheetData<{ url: string }>('print')
+  const data = useSheetData<{ links: { title: string; url: string }[] }>('print')
   return (
     <Sheet id="print" title="Recipe">
       <div className="menu-list">
@@ -565,11 +565,11 @@ function PrintSheet() {
         >
           Print this recipe
         </button>
-        {data && (
-          <a href={data.url} target="_blank" rel="noreferrer">
-            Open the original on NYT Cooking <LinkOutIcon size={18} />
+        {data?.links.map((l) => (
+          <a key={l.url} href={l.url} target="_blank" rel="noreferrer">
+            {data.links.length > 1 ? `Open ${l.title} on NYT Cooking` : 'Open the original on NYT Cooking'} <LinkOutIcon size={18} />
           </a>
-        )}
+        ))}
       </div>
     </Sheet>
   )

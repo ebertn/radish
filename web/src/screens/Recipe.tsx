@@ -71,14 +71,17 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
     return [...seen.values()]
   }, [catalog, recipe])
   const stepCount = recipe.phases.reduce((n, p) => n + p.steps.length, 0)
+  // Every part of the dinner that has an NYT page. Radish's own basic sides have none.
+  const links = [{ title: recipe.title, url: recipe.url }, ...sides.filter((x) => x.url)].map(({ title, url }) => ({ title, url }))
 
   const share = async () => {
-    const data = { title: recipe.title, text: `${recipe.title} — tonight's dinner`, url: recipe.url }
+    const also = links.slice(1).map((l) => `\n${l.title}: ${l.url}`).join('')
+    const data = { title: recipe.title, text: `${recipe.title} — tonight's dinner${also}`, url: recipe.url }
     try {
       if (navigator.share) await navigator.share(data)
       else {
-        await navigator.clipboard.writeText(recipe.url)
-        toast('Link copied')
+        await navigator.clipboard.writeText(links.map((l) => l.url).join('\n'))
+        toast(links.length > 1 ? 'Links copied' : 'Link copied')
       }
     } catch {
       // Share sheet dismissed.
@@ -103,7 +106,7 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
                 <BookmarkIcon size={26} filled={favorite} />
               </button>
             </div>
-            <button type="button" className="print-link" onClick={() => openSheet('print', { url: recipe.url })}>
+            <button type="button" className="print-link" onClick={() => openSheet('print', { links })}>
               <ArrowUp size={11} /> Print recipe
             </button>
           </div>
@@ -238,12 +241,9 @@ function RecipeBody({ recipe, servings, weekStart, day }: { recipe: RecipeT; ser
             Main or side?
           </button>
           <p className="footnote">Ratings are new — the counts are still filling in.</p>
-          <a className="nyt-link" href={recipe.url} target="_blank" rel="noreferrer">
-            Original recipe on NYT Cooking
-          </a>
-          {sides.filter((x) => x.url).map((x) => (
-            <a key={x.id} className="nyt-link" href={x.url} target="_blank" rel="noreferrer">
-              {x.title} on NYT Cooking
+          {links.map((l) => (
+            <a key={l.url} className="nyt-link" href={l.url} target="_blank" rel="noreferrer">
+              {links.length > 1 ? `${l.title} on NYT Cooking` : 'Original recipe on NYT Cooking'}
             </a>
           ))}
           {recipe.macros && (
