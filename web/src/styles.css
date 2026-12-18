@@ -1447,8 +1447,33 @@ img {
   font-weight: 700;
   letter-spacing: 0.02em;
 }
-.sticky-head button {
+.sticky-head .all-btn {
   font-size: 17px;
+}
+.section-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  color: inherit;
+  text-align: left;
+}
+.section-count {
+  font-size: 15px;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.section-toggle > svg {
+  color: var(--gray-icon);
+  transition: transform 0.2s;
+}
+.section-toggle.open > svg {
+  transform: rotate(90deg);
+}
+.pantry-section + .pantry-section {
+  margin-top: 6px;
 }
 .pantry-row .check-circle {
   margin-bottom: 16px;
