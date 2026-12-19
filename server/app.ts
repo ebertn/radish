@@ -24,6 +24,9 @@ import { PLAN_RECIPE_FIELDS } from '../shared/domain.ts'
 import { HEALTH_LEVELS } from '../shared/health.ts'
 import { parseDocKey } from '../shared/sync.ts'
 import type { Accounts } from './accounts.ts'
+import { isPushEndpoint, type PushSubs, sendPush, unb64u, type Subscription, type Vapid } from './push.ts'
+import { freezerNotice, localTime, mondayOf, weekPlan } from './reminders.ts'
+import type { Sql } from './db.ts'
 import { type PlanInput, planWeek, publishedSince, swapOptions } from './planner.ts'
 import { publicStore, StoreLookupError, type StoreRecord } from './stores.ts'
 
@@ -36,6 +39,8 @@ export interface Deps {
   canQuoteLive?: (store: Store) => boolean
   saveStore?: (zip: string, store: StoreRecord) => Promise<void>
   accounts: Accounts
+  // Freezer reminders. vapid is null until VAPID_PRIVATE_KEY is set; then the routes answer 503.
+  push?: { sql: Sql; subs: PushSubs; vapid: Vapid | null }
 }
 
 // ---------- Request validation (the only place request bodies are checked) ----------
@@ -148,6 +153,28 @@ function docValue(v: unknown, key: string): unknown {
   if (v === undefined) return fail(`${key}: value is required`)
   if (new TextEncoder().encode(JSON.stringify(v)).length > MAX_DOC_BYTES) fail(`${key}: value is over ${MAX_DOC_BYTES / 1024} KB`)
   return v
+}
+
+// A device's push subscription and time zone, as the browser reports them.
+export function parsePushSub(v: unknown): { sub: Subscription; tz: string } {
+  if (!isObj(v)) return fail('body must be a JSON object')
+  const { endpoint, p256dh, auth, tz } = v
+  if (typeof endpoint !== 'string' || endpoint.length > 1000 || !isPushEndpoint(endpoint)) fail('endpoint must be a push service URL')
+  const bytes = (k: unknown, n: number) => {
+    try {
+      return typeof k === 'string' && unb64u(k).length === n
+    } catch {
+      return false
+    }
+  }
+  if (!bytes(p256dh, 65) || !bytes(auth, 16)) fail('p256dh and auth must be the subscription keys')
+  if (typeof tz !== 'string' || tz.length > 64) fail('tz must be a time zone')
+  try {
+    localTime(tz as string, 0)
+  } catch {
+    fail(`Unknown time zone ${tz as string}`)
+  }
+  return { sub: { endpoint: endpoint as string, p256dh: p256dh as string, auth: auth as string }, tz: tz as string }
 }
 
 export function parsePutDoc(key: string, v: unknown): { key: string; value: unknown; baseVersion: number } {
@@ -270,6 +297,52 @@ export function createApp(deps: Deps): Hono {
     const { key, value, baseVersion } = parsePutDoc(c.req.param('key'), await c.req.json().catch(() => fail('body must be JSON')))
     const result = await deps.accounts.put(account, key, value, baseVersion)
     return result.ok ? c.json({ version: result.version }) : c.json(result.doc, 409)
+  })
+
+  // ---------- Freezer reminders ----------
+
+  const noPush = (c: Context) => c.json({ error: 'Notifications aren’t set up on this server' }, 503)
+  const endpointOf = async (c: Context) => {
+    const v: unknown = await c.req.json().catch(() => null)
+    return isObj(v) && typeof v.endpoint === 'string' ? v.endpoint : fail('endpoint is required')
+  }
+
+  app.get('/api/push/key', (c) => (deps.push?.vapid ? c.json({ key: deps.push.vapid.publicKey }) : noPush(c)))
+
+  app.put('/api/push', bodyLimit({ maxSize: 4096, onError: tooLarge }), async (c) => {
+    const account = await accountOf(c)
+    if (!account) return unauthorized(c)
+    if (!deps.push?.vapid) return noPush(c)
+    const { sub, tz } = parsePushSub(await c.req.json().catch(() => fail('body must be JSON')))
+    await deps.push.subs.save(account, sub, tz)
+    return c.json({ ok: true })
+  })
+
+  app.delete('/api/push', async (c) => {
+    const account = await accountOf(c)
+    if (!account) return unauthorized(c)
+    if (!deps.push) return noPush(c)
+    await deps.push.subs.remove(account, await endpointOf(c))
+    return c.json({ ok: true })
+  })
+
+  // Sends this device the reminder it would get for the current week, so a phone can check it works.
+  app.post('/api/push/test', async (c) => {
+    const account = await accountOf(c)
+    if (!account) return unauthorized(c)
+    if (!deps.push?.vapid) return noPush(c)
+    const sub = await deps.push.subs.get(account, await endpointOf(c))
+    if (!sub) return c.json({ error: 'This device isn’t signed up for reminders' }, 404)
+    const week = mondayOf(localTime(sub.tz, Date.now()).date)
+    const plan = await weekPlan(deps.push.sql, account, week)
+    const notice = (plan && freezerNotice(week, plan)) ?? {
+      title: 'Reminders are on',
+      body: 'On the night of each week’s last dinner, at 8 pm, Radish lists what to put in the freezer.',
+      url: '/?tab=grocery',
+    }
+    const result = await sendPush(sub, notice, deps.push.vapid)
+    if (result === 'gone') await deps.push.subs.drop(sub.endpoint)
+    return result === 'sent' ? c.json({ ok: true }) : c.json({ error: 'This device’s subscription expired. Turn reminders off and on again.' }, 410)
   })
 
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))

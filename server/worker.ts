@@ -6,6 +6,8 @@ import { createApp } from './app.ts'
 import { catalog } from './catalog.ts'
 import { type Sql, sqlCache } from './db.ts'
 import { canQuoteLive, quotePrices, refreshPrices } from './prices.ts'
+import { pushSubsIn, vapidFromEnv } from './push.ts'
+import { sendFreezerReminders } from './reminders.ts'
 import { findStores, updateCachedStore } from './stores.ts'
 
 interface Env {
@@ -46,11 +48,16 @@ export default {
       canQuoteLive,
       saveStore: (zip, store) => updateCachedStore(cache, zip, store),
       accounts: accountsIn(sql),
+      push: { sql, subs: pushSubsIn(sql), vapid: vapidFromEnv(process.env) },
     })
     return app.fetch(req)
   },
 
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(refreshPrices(sqlCache(d1(env.DB)), catalog, REFRESH_PER_RUN))
+    const sql = d1(env.DB)
+    ctx.waitUntil(refreshPrices(sqlCache(sql), catalog, REFRESH_PER_RUN))
+    // Freezer reminders: one small query a minute, and a plan read only for devices whose evening it is.
+    const vapid = vapidFromEnv(process.env)
+    if (vapid) ctx.waitUntil(sendFreezerReminders(sql, pushSubsIn(sql), vapid, Date.now()))
   },
 }

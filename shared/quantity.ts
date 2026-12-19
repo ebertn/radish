@@ -174,3 +174,14 @@ function vulgar(amount: number, fractions: Fraction[]): [text: string, value: nu
   }
   return [`${whole > 0 ? whole : ''}${glyph}`, value]
 }
+
+// How much of a package is left, in words: "about a quarter left".
+export function fractionWords(fraction: number): string {
+  if (fraction >= 0.88) return 'about a full one'
+  if (fraction >= 0.7) return 'about three quarters left'
+  if (fraction >= 0.58) return 'about two thirds left'
+  if (fraction >= 0.42) return 'about half left'
+  if (fraction >= 0.3) return 'about a third left'
+  if (fraction >= 0.18) return 'about a quarter left'
+  return 'a little left'
+}

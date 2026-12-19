@@ -1528,6 +1528,15 @@ img {
 .theme-card {
   margin: 19px 3px 0;
 }
+.toggle-row.reminder-row {
+  margin-top: 0;
+}
+.reminder-test {
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--link);
+}
 .icon-picker {
   display: flex;
   justify-content: space-between;

@@ -1,11 +1,12 @@
-import type { ReactNode } from 'react'
-import { Segmented } from '../components/Controls'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Segmented, Toggle } from '../components/Controls'
 import { ArrowRight, BookmarkIcon, ChatIcon, ChevronRight, HistoryIcon, PeopleIcon, PlaneIcon, SparklesIcon, TicketIcon, VerifiedIcon } from '../components/Icons'
 import { toast } from '../components/Toast'
 import { APP_ICONS } from '../appIcon'
 import { recommendAgain, undoCourseFix } from '../data'
 import { monthDay } from '../dates'
 import { openSheet, push, setTab } from '../nav'
+import { currentSubscription, disableReminders, enableReminders, reminderSupport, saveSubscription, sendTestReminder } from '../push'
 import { setState, useApp, type RecipeRef, type Theme } from '../state'
 
 const WEEK_STARTS: { value: 'sunday' | 'monday'; label: string }[] = [
@@ -79,6 +80,8 @@ export function You() {
             {weekStartsOn === 'sunday' ? 'On Sundays, This week is the one starting tomorrow, so you can shop for it.' : 'This week turns over on Monday.'} Dinners run Monday to Sunday either way.
           </p>
         </section>
+
+        <FreezerReminder />
 
         <section className="card theme-card">
           <div className="label">App icon</div>
@@ -164,6 +167,62 @@ export function You() {
         )}
         <p className="footer-note">Your plans are saved to your Radish account.</p>
       </div>
+    </section>
+  )
+}
+
+function FreezerReminder() {
+  const support = reminderSupport()
+  const [on, setOn] = useState<boolean | null>(null) // null while checking this device
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    void currentSubscription().then((sub) => {
+      setOn(!!sub)
+      // Keeps the server's copy current: the phone's time zone, or a subscription it dropped.
+      if (sub) void saveSubscription(sub).catch(() => {})
+    })
+  }, [])
+
+  const change = async (next: boolean) => {
+    setBusy(true)
+    try {
+      if (next) await enableReminders()
+      else await disableReminders()
+      setOn(next)
+      if (next) toast('Reminders are on')
+    } catch (err) {
+      toast((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const test = async () => {
+    try {
+      await sendTestReminder()
+      toast('Sent. It should arrive in a few seconds.')
+    } catch (err) {
+      toast((err as Error).message)
+    }
+  }
+
+  return (
+    <section className="card theme-card">
+      <div className="toggle-row reminder-row">
+        <span className="label">Freezer reminder</span>
+        {support === 'ok' && on !== null && <Toggle on={on} label="Freezer reminder" onChange={(v) => !busy && void change(v)} />}
+      </div>
+      <p className="icon-picker-note">
+        {support === 'install'
+          ? 'To get reminders on iPhone, tap Share, then Add to Home Screen, and turn this on in the app it adds.'
+          : support === 'unsupported'
+            ? 'This browser can’t show reminders.'
+            : 'At 8 pm on the night of each week’s last dinner, a notification lists what to put in the freezer.'}
+      </p>
+      {on && (
+        <button type="button" className="reminder-test" onClick={test}>
+          Send a test
+        </button>
+      )}
     </section>
   )
 }

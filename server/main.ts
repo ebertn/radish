@@ -6,6 +6,8 @@ import { createApp } from './app.ts'
 import { catalog } from './catalog.ts'
 import { sqlCache } from './db.ts'
 import { canQuoteLive, quotePrices } from './prices.ts'
+import { pushSubsIn, vapidFromEnv } from './push.ts'
+import { sendFreezerReminders } from './reminders.ts'
 import { openSqlite } from './sqlite.ts'
 import { findStores, updateCachedStore } from './stores.ts'
 
@@ -23,7 +25,12 @@ const app = createApp({
   canQuoteLive,
   saveStore: (zip, store) => updateCachedStore(cache, zip, store),
   accounts: accountsIn(sql),
+  push: { sql, subs: pushSubsIn(sql), vapid: vapidFromEnv(process.env) },
 })
+
+// The Worker's cron sends reminders on Cloudflare; here a timer does.
+const vapid = vapidFromEnv(process.env)
+if (vapid) setInterval(() => void sendFreezerReminders(sql, pushSubsIn(sql), vapid, Date.now()), 60_000)
 
 if (process.env.NODE_ENV === 'production') {
   app.use('*', serveStatic({ root: './dist' }))

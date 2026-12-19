@@ -173,7 +173,7 @@ function applyDocs(docs: Record<string, unknown>) {
 
 // ---------- Helpers ----------
 
-async function call(method: string, path: string, body?: string): Promise<Response> {
+export async function call(method: string, path: string, body?: string): Promise<Response> {
   const t = token()
   return fetch(path, { method, body, headers: { 'content-type': 'application/json', ...(t ? { authorization: `Bearer ${t}` } : {}) } })
 }

@@ -3,7 +3,8 @@ import type { Aisle, CatalogItem } from '../../../shared/domain'
 import { CheckIcon, ChevronRight, DropIcon, JarIcon, LeafIcon, SearchIcon, SnowflakeIcon } from '../components/Icons'
 import { ensureCatalog } from '../data'
 import { monthDay } from '../dates'
-import { fractionWords, money } from '../format'
+import { money } from '../format'
+import { fractionWords } from '../../../shared/quantity'
 import { setState, toggleIn, useApp } from '../state'
 
 const SECTIONS: { aisle: Aisle; icon: React.ReactNode }[] = [

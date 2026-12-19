@@ -5,7 +5,7 @@ import { Toast } from './components/Toast'
 import { ensureCatalog, ensureStores, useDebouncedSettingsKey, useEnsurePlan, useBackgroundPlans, useReplanPrompt } from './data'
 import { defaultWeekIndex, weekStarts } from './dates'
 import { attachDrag, spring } from './gestures'
-import { back, setWeek, useNav, type Overlay } from './nav'
+import { back, setTab, setWeek, useNav, type Overlay, type Tab, TABS } from './nav'
 import { Grocery, type GrocerySegment } from './screens/Grocery'
 import { Home } from './screens/Home'
 import { Kitchen } from './screens/Kitchen'
@@ -24,6 +24,27 @@ export function App() {
   const index = navWeek < 0 ? defaultWeekIndex() : navWeek
   const zip = useApp((s) => s.settings.zip)
   const [segment, setSegment] = useState<GrocerySegment>('list')
+  // A tapped reminder opens a link like /?tab=grocery&week=2026-12-14&segment=storing: at launch, or as a
+  // message from the service worker when the app is already open.
+  useEffect(() => {
+    const open = (search: string) => {
+      const q = new URLSearchParams(search)
+      const tab = q.get('tab') as Tab | null
+      if (tab && TABS.includes(tab)) setTab(tab)
+      const week = WEEKS.indexOf(q.get('week') ?? '')
+      if (week >= 0) setWeek(week)
+      if (q.get('segment') === 'storing' || q.get('segment') === 'list') setSegment(q.get('segment') as GrocerySegment)
+    }
+    if (location.search) {
+      open(location.search)
+      history.replaceState(history.state, '', location.pathname)
+    }
+    const onMessage = (e: MessageEvent<{ open?: string }>) => {
+      if (e.data?.open) open(new URL(e.data.open, location.origin).search)
+    }
+    navigator.serviceWorker?.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
+  }, [WEEKS])
   const debouncedKey = useDebouncedSettingsKey()
   const theme = useApp((s) => s.theme)
 
